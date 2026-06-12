@@ -2434,20 +2434,25 @@ function perfComputeSummaryForDashYear() {
       }, 0),
     ) || 0;
 
-  const odenenTutar =
+  // ✅ DOĞRU BORÇ HESABI:
+  // Kalan borç, ödeme kayıtlarındaki TL toplamından değil,
+  // her siparişte kalan adet * o siparişin birim fiyatı üzerinden hesaplanmalı.
+  // Örnek: 6 adet * 135 TL + bardak su 5 adet * 165 TL gibi.
+  const kalan =
     Number(
       list.reduce((s, o) => {
         const qty = Number(o.qty || 0);
         const unit = Number(o.unitPrice || 0);
         const paidQty = Math.min(qty, Number(o.paidQty || 0));
-        return s + paidQty * unit;
+        const kalanAdet = Math.max(0, qty - paidQty);
+        return s + kalanAdet * unit;
       }, 0),
     ) || 0;
 
-  const kalan = Math.max(0, toplamSiparisTutari - odenenTutar);
+  const odenenTutar = Math.max(0, toplamSiparisTutari - kalan);
 
   const paidQtyAll =
-    Number(list.reduce((s, o) => s + Number(o.paidQty || 0), 0)) || 0;
+    Number(list.reduce((s, o) => s + Math.min(Number(o.qty || 0), Number(o.paidQty || 0)), 0)) || 0;
 
   const out = {
     toplamAdet,
@@ -3709,94 +3714,76 @@ function renderOrders() {
   const pageItems = sorted.slice(start, start + PAGE_SIZE);
   const canManage = isAdminActive();
 
-  const rows = pageItems
+  const cards = pageItems
     .map((o) => {
       const paid = Number(o.paidQty || 0);
       const qty = Number(o.qty || 0);
       const unit = Number(o.unitPrice || 0);
       const total = Number(o.total || qty * unit);
-      const customer = settings.firmaAdi || "ABDULLAH ÖZER";
-      const note = o.product === "damacana" ? "DAMACANA" : "0,5L PET";
-      let statusIcon = "❌"; // hiç ödenmediyse
-      if (paid > 0 && paid < qty) statusIcon = "⚠️"; // kısmi
-      if (paid >= qty) statusIcon = "✅"; // tamamı ödendi
+      const left = Math.max(0, qty - paid);
+      const productName = o.product === "damacana" ? "Damacana" : "0,5L Pet";
+      const productIcon = o.product === "damacana" ? "💧" : "🥤";
+      const creator = o.createdBy || "-";
+      const dateText = formatDateTR(o.date).split(" ")[0];
+      const paidClass = paid >= qty ? "ok" : paid > 0 ? "warn" : "no";
+      const paidText = paid >= qty ? "Ödendi" : paid > 0 ? "Kısmi" : "Bekliyor";
+      const percent = qty ? Math.min(100, (paid / qty) * 100) : 0;
 
       return `
-                
-                <tr>
-                <td>${formatDateTR(o.date).split(" ")[0]}</td>
-                <td class="td-num">${qty}</td>
-                <td>
-                <div class="paid-inline">
-                    ${
-                      paid >= qty
-                        ? `<span class="paid-chip ok">✅ ${paid}/${qty}</span>`
-                        : paid > 0
-                          ? `<span class="paid-chip warn">⚠️ ${paid}/${qty}</span>`
-                          : `<span class="paid-chip no">❌ ${paid}/${qty}</span>`
-                    }
-            <div class="pbar">
-            <div class="pbar-fill ${
-              paid >= qty ? "ok" : paid > 0 ? "warn" : "no"
-            }" style="width:${qty ? Math.min(100, (paid / qty) * 100) : 0}%"></div>
-                    </div>
-                </div>
-                </td>
+        <article class="order-card-mini ${paidClass}" data-id="${o.id}">
+          <div class="order-card-top">
+            <div>
+              <div class="order-date">${dateText}</div>
+              <div class="order-user">${creator}</div>
+            </div>
+            <div class="order-paid-chip ${paidClass}">${paidText} ${paid}/${qty}</div>
+          </div>
 
-                </td>
-                <td>${unit.toFixed(2)} ₺</td>
-                <td class="td-num">${total.toFixed(2)} ₺</td>
-                <td class="td-num">${note}</td>
-                <td>${o.createdBy || "-"}</td>
-                <td class="td-right">
-                    ${
-                      typeof isAdminActive === "function" && isAdminActive()
-                        ? `<div class="icon-actions">
-                <button class="ico-btn ico-edit" data-act="edit" data-id="${o.id}" title="Düzenle">✏️</button>
-                <button class="ico-btn ico-del"  data-act="del"  data-id="${o.id}" title="Sil">🗑️</button>
-                </div>`
-                        : `<div class="icon-actions" style="opacity:.45; font-weight:700;">—</div>`
-                    }
-                    </td>
+          <div class="order-card-mid">
+            <div class="order-product">
+              <span class="order-product-icon">${productIcon}</span>
+              <span>${productName}</span>
+              <strong>${qty} adet</strong>
+            </div>
+            <div class="order-money">
+              <span>${unit.toFixed(2)} ₺</span>
+              <strong>${total.toFixed(2)} ₺</strong>
+            </div>
+          </div>
 
+          <div class="order-progress">
+            <div class="order-progress-fill ${paidClass}" style="width:${percent}%"></div>
+          </div>
 
-                    
-               
-                <td>${statusIcon}</td>
-                </tr>
-                `;
+          <div class="order-card-bottom">
+            <div class="order-left">Kalan: <strong>${left}</strong> adet</div>
+            ${
+              canManage
+                ? `<div class="order-actions">
+                    <button class="order-action-btn edit" data-act="edit" data-id="${o.id}" title="Düzenle">✏️ Düzenle</button>
+                    <button class="order-action-btn del" data-act="del" data-id="${o.id}" title="Sil">🗑️ Sil</button>
+                  </div>`
+                : `<div class="order-actions muted">—</div>`
+            }
+          </div>
+        </article>
+      `;
     })
     .join("");
 
   host.innerHTML = `
-            
-                <div class="orders-syncbar">
-                <div>
-                <div class="orders-sync-title">Firebase senkron</div>
-                <div class="sync-meta" id="ordersLastSyncText">Son senkron: -</div>
-                </div>
+    <div class="orders-syncbar">
+      <div>
+        <div class="orders-sync-title">Firebase senkron</div>
+        <div class="sync-meta" id="ordersLastSyncText">Son senkron: -</div>
+      </div>
+      <button id="btnRefresh" class="mini-refresh" title="Firebase'den yenile">⟳</button>
+    </div>
 
-                <button id="btnRefresh" class="mini-refresh" title="Firebase'den yenile">⟳</button>
-
-            </div>
-
-            <table class="orders-table">
-                <thead>
-                <tr>
-                    <th>Tarih</th>
-                    <th>Adet</th>
-                    <th>Ödenen Adet</th>
-                    <th>Birim (₺)</th>
-                    <th>Toplam (₺)</th>
-                    <th>Not</th>
-                    <th>Kaydeden</th>
-                    <th class="td-right">İşlem</th>
-                    <th>Durum</th>
-                </tr>
-                </thead>
-                <tbody>${rows}</tbody>
-            </table>
-            `;
+    <div class="orders-card-list">
+      ${cards}
+    </div>
+  `;
 
   // buton clickleri (event delegation)
   host.querySelectorAll("button[data-act]").forEach((btn) => {
@@ -4064,6 +4051,7 @@ function openPayAndFocus() {
 }
 
 function maybeShowDebtAlarm(level, kalanTl) {
+  return; // BORÇ ALARMI KAPALI
   // ✅ sadece admin görsün (EN BAŞTA)
   if (!isAdminActive()) return;
 
@@ -4073,13 +4061,15 @@ function maybeShowDebtAlarm(level, kalanTl) {
   }
 
   // seviye alarm'a yeni geçtiyse 1 kere çalışsın
-  if (_lastDebtLevel === "alarm") return;
-  _lastDebtLevel = "alarm";
+  // TEST MODU
+  // if (_lastDebtLevel === "alarm") return;
+  _lastDebtLevel = null;
 
   // aynı yıl filtresinde sayfa yenilenene kadar 1 kere popup
+  // aynı yıl filtresinde sayfa yenilenene kadar 1 kere popup
   const key = "debtAlarmShown:" + String(dashYear == null ? "ALL" : dashYear);
-  if (sessionStorage.getItem(key) === "1") return;
-  sessionStorage.setItem(key, "1");
+  // if (sessionStorage.getItem(key) === "1") return;
+  // sessionStorage.setItem(key, "1");
 
   playDebtAlarmBeeps(3);
 
@@ -4117,7 +4107,7 @@ function renderSummary() {
   const odenenTutar = S.odenenTutar;
 
   // 4) Kalan borç
-  const kalan = Math.max(0, toplamSiparisTutari - odenenTutar);
+  const kalan = Number(S.kalan || 0);
 
   // 5) ✅ UI yazdırma
   const elToplamBorc = document.getElementById("toplamBorc");
@@ -5354,7 +5344,7 @@ document.getElementById("btnPayApply")?.addEventListener("click", () => {
     }
   }
   // 1) sipariş borçlarından düş (mevcut sistem)
-  applyPaymentFIFO(qty);
+  //applyPaymentFIFO(qty);
   // yeni ödeme
   payments.push({
     id: Date.now(),
@@ -5364,15 +5354,16 @@ document.getElementById("btnPayApply")?.addEventListener("click", () => {
     amount: Number(document.getElementById("payAmount")?.value || amount),
     note,
   });
+  
   applyPaymentOnSheet(payments[payments.length - 1]).catch(console.warn);
   syncPaymentsFromSheet();
-
+  
   savePayments(payments);
-
+  
   recomputePaidFromPayments();
   renderPayHistory();
   showToast(`Ödeme işlendi ✅ (${qty} adet)`, "success");
-
+  
   closePayModal();
 });
 document.addEventListener("visibilitychange", () => {

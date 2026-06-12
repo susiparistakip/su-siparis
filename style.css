@@ -3852,3 +3852,625 @@ body.is-locked::after {
     transform: rotate(360deg);
   }
 }
+
+/* =========================================================
+   Tüm Siparişler - Tek tasarım kart görünümü (PC + Mobil)
+   ========================================================= */
+#page-siparisler {
+  padding-bottom: 118px !important;
+}
+
+#page-siparisler .card {
+  padding: 10px !important;
+}
+
+#page-siparisler .table-wrap {
+  border: 0 !important;
+  background: transparent !important;
+  border-radius: 0 !important;
+  max-height: calc(100dvh - 255px) !important;
+  padding: 0 2px 10px !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+}
+
+.orders-card-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 10px;
+  padding-top: 10px;
+}
+
+.order-card-mini {
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background:
+    radial-gradient(circle at top left, rgba(34, 211, 238, 0.12), transparent 34%),
+    rgba(15, 23, 42, 0.62);
+  border-radius: 18px;
+  padding: 12px;
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.32);
+}
+
+.order-card-mini.ok {
+  border-color: rgba(34, 197, 94, 0.28);
+}
+
+.order-card-mini.warn {
+  border-color: rgba(250, 204, 21, 0.28);
+}
+
+.order-card-mini.no {
+  border-color: rgba(248, 113, 113, 0.22);
+}
+
+.order-card-top,
+.order-card-mid,
+.order-card-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.order-date {
+  font-size: 14px;
+  font-weight: 950;
+  color: #e5e7eb;
+  line-height: 1.1;
+}
+
+.order-user {
+  margin-top: 3px;
+  font-size: 11px;
+  font-weight: 800;
+  color: rgba(156, 163, 175, 0.95);
+  max-width: 190px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.order-paid-chip {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 92px;
+  padding: 7px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 950;
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.55);
+}
+
+.order-paid-chip.ok {
+  color: #bbf7d0;
+  border-color: rgba(34, 197, 94, 0.35);
+  background: rgba(22, 163, 74, 0.12);
+}
+
+.order-paid-chip.warn {
+  color: #fef08a;
+  border-color: rgba(250, 204, 21, 0.38);
+  background: rgba(234, 179, 8, 0.12);
+}
+
+.order-paid-chip.no {
+  color: #fecaca;
+  border-color: rgba(248, 113, 113, 0.34);
+  background: rgba(185, 28, 28, 0.12);
+}
+
+.order-card-mid {
+  margin-top: 10px;
+}
+
+.order-product {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: rgba(226, 232, 240, 0.96);
+  font-size: 13px;
+  font-weight: 850;
+}
+
+.order-product strong {
+  color: #f8fafc;
+  white-space: nowrap;
+}
+
+.order-product-icon {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 12px;
+  background: rgba(2, 132, 199, 0.16);
+  border: 1px solid rgba(56, 189, 248, 0.18);
+}
+
+.order-money {
+  flex: 0 0 auto;
+  text-align: right;
+  display: grid;
+  gap: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+.order-money span {
+  font-size: 10.5px;
+  color: rgba(156, 163, 175, 0.95);
+  font-weight: 850;
+}
+
+.order-money strong {
+  font-size: 13px;
+  color: #e5e7eb;
+  font-weight: 950;
+}
+
+.order-progress {
+  height: 7px;
+  margin-top: 11px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(2, 6, 23, 0.55);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+.order-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+}
+
+.order-progress-fill.ok {
+  background: linear-gradient(90deg, #22c55e, #86efac);
+}
+
+.order-progress-fill.warn {
+  background: linear-gradient(90deg, #eab308, #fde047);
+}
+
+.order-progress-fill.no {
+  background: linear-gradient(90deg, #ef4444, #fb7185);
+}
+
+.order-card-bottom {
+  margin-top: 10px;
+}
+
+.order-left {
+  font-size: 11px;
+  color: rgba(156, 163, 175, 0.95);
+  font-weight: 850;
+}
+
+.order-left strong {
+  color: #f8fafc;
+}
+
+.order-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 7px;
+}
+
+.order-action-btn {
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  background: rgba(15, 23, 42, 0.48);
+  color: #e5e7eb;
+  border-radius: 12px;
+  padding: 7px 9px;
+  font-size: 11px;
+  font-weight: 950;
+  cursor: pointer;
+}
+
+.order-action-btn.edit {
+  border-color: rgba(56, 189, 248, 0.34);
+}
+
+.order-action-btn.del {
+  color: #fecaca;
+  border-color: rgba(248, 113, 113, 0.34);
+  background: rgba(185, 28, 28, 0.12);
+}
+
+.order-action-btn:active {
+  transform: scale(0.98);
+}
+
+#page-siparisler .pager {
+  position: relative;
+  z-index: 5;
+  margin-top: 10px !important;
+  margin-bottom: 16px !important;
+}
+
+@media (min-width: 760px) {
+  #page-siparisler .table-wrap {
+    max-height: calc(100dvh - 265px) !important;
+  }
+
+  .orders-card-list {
+    gap: 11px;
+  }
+
+  .order-card-mini {
+    padding: 13px 14px;
+  }
+}
+
+
+/* =========================================================
+   SİPARİŞLER SAYFASI - TEK TASARIM / SABİT PAGER DÜZELTME
+   Amaç: Liste kendi içinde aksın, sayfa geçişleri navbar altında kalmasın.
+   ========================================================= */
+
+#page-siparisler:not(.hidden) {
+  height: calc(100dvh - 235px) !important;
+  min-height: 430px;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+  padding-bottom: 0 !important;
+}
+
+#page-siparisler.hidden {
+  display: none !important;
+}
+
+#page-siparisler > .card {
+  flex: 1 1 auto !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+  padding: 10px !important;
+  margin-bottom: 8px !important;
+}
+
+#page-siparisler .orders-wrap {
+  height: 100% !important;
+  min-height: 0 !important;
+  overflow: hidden !important;
+}
+
+#page-siparisler .table-wrap,
+#ordersList {
+  height: 100% !important;
+  max-height: none !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  padding: 0 5px 12px 0 !important;
+  border-radius: 16px !important;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(34, 211, 238, 0.55) rgba(15, 23, 42, 0.18);
+}
+
+#page-siparisler .table-wrap::-webkit-scrollbar,
+#ordersList::-webkit-scrollbar {
+  width: 5px;
+}
+
+#page-siparisler .table-wrap::-webkit-scrollbar-track,
+#ordersList::-webkit-scrollbar-track {
+  background: rgba(15, 23, 42, 0.18);
+  border-radius: 999px;
+}
+
+#page-siparisler .table-wrap::-webkit-scrollbar-thumb,
+#ordersList::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, rgba(34, 211, 238, 0.75), rgba(59, 130, 246, 0.42));
+  border-radius: 999px;
+}
+
+#page-siparisler .table-wrap::-webkit-scrollbar-thumb:hover,
+#ordersList::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, rgba(34, 211, 238, 0.95), rgba(59, 130, 246, 0.62));
+}
+
+#ordersPager {
+  flex: 0 0 auto !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 10px !important;
+  margin: 0 0 86px 0 !important;
+  padding: 6px 0 !important;
+  z-index: 20 !important;
+}
+
+#ordersPager .mini-btn {
+  min-width: 38px !important;
+  min-height: 34px !important;
+  border-radius: 13px !important;
+  background: rgba(15, 23, 42, 0.76) !important;
+  border: 1px solid rgba(56, 189, 248, 0.24) !important;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
+}
+
+#ordersPager .pager-info {
+  min-width: 92px;
+  text-align: center;
+  font-size: 12px !important;
+  font-weight: 900 !important;
+  color: rgba(226, 232, 240, 0.92) !important;
+  background: rgba(15, 23, 42, 0.48);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  border-radius: 999px;
+  padding: 7px 10px;
+}
+
+/* Çok kısa ekranlarda biraz daha sıkılaşsın */
+@media (max-height: 760px) {
+  #page-siparisler:not(.hidden) {
+    height: calc(100dvh - 220px) !important;
+    min-height: 360px;
+  }
+
+  #ordersPager {
+    margin-bottom: 78px !important;
+  }
+
+  .order-card-mini {
+    padding: 10px !important;
+  }
+}
+
+/* Eski kalın scrollbar görünmesin; tarayıcı destekliyorsa tamamen incelsin */
+@supports selector(::-webkit-scrollbar) {
+  #page-siparisler .table-wrap {
+    scrollbar-gutter: stable;
+  }
+}
+
+/* =========================================================
+   MODERN COMPACT ICON NAVBAR - 2026-06-12
+   Yazılar kaldırıldı, aktif sayfa yukarı taşan yuvarlak balon oldu.
+   ========================================================= */
+.app {
+  padding-bottom: 118px;
+}
+
+.bottom-nav {
+  left: 50%;
+  bottom: max(10px, env(safe-area-inset-bottom));
+  width: min(310px, calc(100% - 34px));
+  max-width: 310px;
+  height: 54px;
+  padding: 6px 9px;
+  border-radius: 999px;
+  align-items: center;
+  justify-content: space-around;
+  gap: 2px;
+  overflow: visible;
+  background:
+    linear-gradient(180deg, rgba(15, 23, 42, 0.94), rgba(2, 6, 23, 0.9));
+  border: 1px solid rgba(125, 211, 252, 0.22);
+  box-shadow:
+    0 18px 42px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+
+.nav-item,
+.bottom-nav button {
+  position: relative;
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
+  min-width: 44px;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: transparent;
+  color: rgba(203, 213, 225, 0.72);
+  font-size: 0;
+  line-height: 1;
+  isolation: isolate;
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 0.22s ease,
+    color 0.22s ease,
+    background 0.22s ease,
+    box-shadow 0.22s ease;
+}
+
+.nav-icon {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  font-size: 22px;
+  line-height: 1;
+  font-weight: 900;
+  font-family: "Segoe UI Symbol", "Segoe UI", sans-serif;
+  transform: translateY(0);
+  transition: transform 0.22s ease;
+}
+
+.nav-item.active,
+.bottom-nav button.active {
+  width: 54px;
+  height: 54px;
+  flex-basis: 54px;
+  color: #03111f;
+  transform: translateY(-20px);
+  background:
+    radial-gradient(circle at 35% 22%, rgba(255, 255, 255, 0.95), transparent 24%),
+    linear-gradient(135deg, #67e8f9, #0ea5e9 52%, #2563eb);
+  box-shadow:
+    0 15px 30px rgba(14, 165, 233, 0.42),
+    0 0 0 7px rgba(2, 6, 23, 0.86),
+    0 0 0 8px rgba(125, 211, 252, 0.18);
+}
+
+.nav-item.active .nav-icon,
+.bottom-nav button.active .nav-icon {
+  font-size: 25px;
+  transform: translateY(-1px);
+}
+
+.bottom-nav button::after {
+  display: none !important;
+}
+
+.nav-item::before {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border-radius: inherit;
+  background: rgba(255, 255, 255, 0.055);
+  opacity: 0;
+  transform: scale(0.75);
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s ease;
+  z-index: -1;
+}
+
+.nav-item:not(.active):active::before,
+.nav-item:not(.active):hover::before {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.nav-item:not(.active):active {
+  transform: translateY(-2px) scale(0.96);
+}
+
+.nav-item[data-page="ayarlar"] {
+  display: grid;
+}
+
+@media (max-width: 360px) {
+  .bottom-nav {
+    width: min(286px, calc(100% - 26px));
+    height: 50px;
+    padding: 5px 7px;
+  }
+
+  .nav-item,
+  .bottom-nav button {
+    flex-basis: 40px;
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+  }
+
+  .nav-icon {
+    font-size: 20px;
+  }
+
+  .nav-item.active,
+  .bottom-nav button.active {
+    width: 50px;
+    height: 50px;
+    flex-basis: 50px;
+    transform: translateY(-18px);
+  }
+
+  .nav-item.active .nav-icon,
+  .bottom-nav button.active .nav-icon {
+    font-size: 23px;
+  }
+}
+
+/* =========================================================
+   NAVBAR ICON + SABIT ANA BLOK DUZELTME - 2026-06-12
+   ========================================================= */
+body {
+  min-height: 100dvh;
+}
+
+.app {
+  min-height: calc(100dvh - 32px) !important;
+  display: flex;
+  flex-direction: column;
+}
+
+.bottom-nav {
+  height: 52px !important;
+  padding: 5px 9px !important;
+}
+
+.nav-item,
+.bottom-nav button {
+  width: 42px !important;
+  height: 42px !important;
+  min-width: 42px !important;
+  flex-basis: 42px !important;
+}
+
+.nav-icon {
+  font-family: inherit !important;
+  font-size: 0 !important;
+}
+
+.nav-icon svg {
+  width: 22px;
+  height: 22px;
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.15;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 4px 8px rgba(0, 0, 0, 0.28));
+}
+
+.nav-item.active,
+.bottom-nav button.active {
+  width: 56px !important;
+  height: 56px !important;
+  min-width: 56px !important;
+  flex-basis: 56px !important;
+  transform: translateY(-21px) !important;
+}
+
+.nav-item.active .nav-icon svg,
+.bottom-nav button.active .nav-icon svg {
+  width:28px;
+  height:28px;
+  stroke-width: 2.35;
+  filter: drop-shadow(0 2px 4px rgba(255, 255, 255, 0.22));
+}
+
+@media (max-width: 360px) {
+  .app {
+    min-height: calc(100dvh - 32px) !important;
+  }
+
+  .bottom-nav {
+    height: 49px !important;
+    padding: 5px 7px !important;
+  }
+
+  .nav-item,
+  .bottom-nav button {
+    width: 39px !important;
+    height: 39px !important;
+    min-width: 39px !important;
+    flex-basis: 39px !important;
+  }
+
+  .nav-icon svg {
+    width:24px;
+    height:24px;
+  }
+
+  .nav-item.active,
+  .bottom-nav button.active {
+    width: 52px !important;
+    height: 52px !important;
+    min-width: 52px !important;
+    flex-basis: 52px !important;
+    transform: translateY(-20px) !important;
+  }
+}

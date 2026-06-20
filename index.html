@@ -64,7 +64,27 @@
                 <div class="mini-battery-fill" id="debtBatteryFill"></div>
               </div>
               <div class="mini-battery-text" id="debtBatteryText"></div>
-              <div class="sum-lbl">Kalan Borç</div>
+              <div class="sum-lbl">Toplam Borç</div>
+
+              <div class="dash-debt-breakdown" id="dashboardInvoiceBreakdown">
+                <div class="dash-debt-line"></div>
+
+                <div class="dash-debt-row">
+                  <div>
+                    <div class="dash-debt-title">📄 Fatura Talep Edildi</div>
+                    <div class="dash-debt-sub" id="dashRequestedQty">0 adet</div>
+                  </div>
+                  <div class="dash-debt-amount" id="dashRequestedAmount">0 ₺</div>
+                </div>
+
+                <div class="dash-debt-row dash-debt-row-soft">
+                  <div>
+                    <div class="dash-debt-title">⏳ Kalan Bekleyen</div>
+                    <div class="dash-debt-sub" id="dashUnrequestedQty">0 adet</div>
+                  </div>
+                  <div class="dash-debt-amount" id="dashUnrequestedAmount">0 ₺</div>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -134,8 +154,8 @@
         <!-- Kısmi Ödeme -->
         <div class="action-card card-payment" data-perm="admin">
           <div>
-            <div class="action-title">Kısmi Ödeme</div>
-            <div class="action-desc">Borçtan düşülecek su adedini gir</div>
+            <div class="action-title">Fatura Talepleri</div>
+            <div class="action-desc">Fatura talebi oluştur, takip et ve öde</div>
           </div>
         </div>
       </div>
@@ -777,7 +797,7 @@
           <div class="debt-top">
             <div class="debt-meta" id="debtTotals">0 adet • 0 ₺</div>
             <button class="mini-btn" id="btnDebtWhatsapp">
-              WhatsApp ile Gönder
+              Fatura Talebi Oluştur
             </button>
           </div>
 
@@ -919,18 +939,29 @@
 
       <div class="modal-card" style="max-width: 560px">
         <div class="modal-head">
-          <div style="font-weight: 800">Ödeme Ekle</div>
+          <div style="font-weight: 800">Fatura Talepleri</div>
           <button class="modal-x" id="closePayX">✕</button>
         </div>
         <div class="modal-tabs" id="payTabs">
-          <button type="button" class="tab-btn active" data-tab="pay">
-            Ödeme
+          <button type="button" class="tab-btn active" data-tab="requests">
+            Talepler
+          </button>
+          <button type="button" class="tab-btn" data-tab="pay">
+            Manuel Ödeme
           </button>
           <button type="button" class="tab-btn" data-tab="history">
             Geçmiş
           </button>
         </div>
-        <div class="tab-panel" id="tabPay">
+        <div class="tab-panel" id="tabRequests">
+          <div class="invoice-toolbar">
+            <button class="save-btn" id="btnOpenInvoiceRequest" type="button">📄 Fatura Talebi Oluştur</button>
+            <div class="hint" id="invoiceRequestsInfo">Bekleyen talepler burada görünür.</div>
+          </div>
+          <div id="invoiceRequestsHost" class="invoice-request-list"></div>
+        </div>
+
+        <div class="tab-panel hidden" id="tabPay">
           <div class="field">
             <label>Tarih</label>
             <input id="payDate" type="date" />
@@ -1014,6 +1045,40 @@
         </div>
       </div>
     </div>
+
+    <!-- ================== FATURA TALEBİ MODAL ================== -->
+    <div id="invoiceRequestModal" class="modal hidden" aria-hidden="true">
+      <div class="modal-backdrop" id="closeInvoiceRequestBg"></div>
+      <div class="modal-card invoice-sheet">
+        <div class="modal-head">
+          <div>
+            <div style="font-weight: 900">📄 Fatura Talebi Oluştur</div>
+            <div class="hint" id="invoiceRequestDebtInfo">Bekleyen borç hesaplanıyor...</div>
+          </div>
+          <button class="modal-x" id="closeInvoiceRequestX">✕</button>
+        </div>
+
+        <div class="field">
+          <label>Kaç adet su için fatura kesilsin?</label>
+          <input id="invoiceRequestQty" type="number" min="1" step="1" placeholder="Örn: 10" />
+        </div>
+
+        <div class="quick-chip-row">
+          <button class="mini-btn invoice-quick" data-qty="5" type="button">İlk 5</button>
+          <button class="mini-btn invoice-quick" data-qty="10" type="button">İlk 10</button>
+          <button class="mini-btn invoice-quick" data-qty="20" type="button">İlk 20</button>
+          <button class="mini-btn invoice-quick" data-qty="all" type="button">Tümünü</button>
+        </div>
+
+        <div class="invoice-preview" id="invoiceRequestPreview">Adet girince seçilecek siparişler burada görünür.</div>
+
+        <div class="confirm-actions" style="margin-top: 12px">
+          <button class="ghost-btn" id="btnInvoiceRequestCancel" type="button">Vazgeç</button>
+          <button class="save-btn" id="btnInvoiceRequestCreate" type="button">Talep Oluştur ve WhatsApp Aç</button>
+        </div>
+      </div>
+    </div>
+
     <!-- Toast Container -->
     <div id="toastHost"></div>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>

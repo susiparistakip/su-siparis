@@ -1269,6 +1269,7 @@ const SETTINGS_KEY = "suSiparis_settings_v1";
 const ORDERS_KEY = "suSiparis_orders_v1";
 /* ================== ÖDEME GEÇMİŞİ ================== */
 const PAYMENTS_KEY = "suSiparis_payments_v1";
+const INVOICE_REQUESTS_KEY = "suSiparis_invoiceRequests_v1";
 /* ================== YEDEKLEME (JSON Export/Import) ================== */
 const BACKUP_FILE_NAME = "su_siparis_backup.json";
 const BACKUP_VERSION = 1;
@@ -1281,6 +1282,7 @@ function buildBackupObject() {
     settings: loadSettings(),
     orders: loadOrders(),
     payments: loadPayments(),
+    invoiceRequests: loadInvoiceRequests(),
   };
 }
 /* ================== OTOMATİK KAYIT DOSYASI (HANDLE) ================== */
@@ -1486,6 +1488,7 @@ function applyBackupObject(obj) {
   const newSettings = obj.settings || {};
   const newOrders = Array.isArray(obj.orders) ? obj.orders : [];
   const newPayments = Array.isArray(obj.payments) ? obj.payments : [];
+  const newInvoiceRequests = Array.isArray(obj.invoiceRequests) ? obj.invoiceRequests : [];
 
   // localStorage’a bas
   saveSettings({
@@ -1497,11 +1500,13 @@ function applyBackupObject(obj) {
   saveOrders(newOrders);
   localStorage.setItem(PAYMENTS_KEY, JSON.stringify(newPayments));
   savePayments(newPayments);
+  saveInvoiceRequests(newInvoiceRequests);
 
   // RAM değişkenlerini de güncelle
   settings = loadSettings();
   orders = loadOrders();
   payments = loadPayments();
+  invoiceRequests = loadInvoiceRequests();
 
   // UI yenile
   renderSettings?.();
@@ -1509,6 +1514,7 @@ function applyBackupObject(obj) {
   renderSummary?.();
   if (typeof renderDebtTable === "function") renderDebtTable();
   if (typeof renderPayHistory === "function") renderPayHistory();
+  if (typeof renderInvoiceRequests === "function") renderInvoiceRequests();
   if (typeof recomputePaidFromPayments === "function")
     recomputePaidFromPayments();
 }
@@ -2376,6 +2382,58 @@ function savePayments(list) {
   perfInvalidate("payments changed");
 }
 
+
+function loadInvoiceRequests() {
+  try {
+    const raw = localStorage.getItem(INVOICE_REQUESTS_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveInvoiceRequests(list) {
+  localStorage.setItem(INVOICE_REQUESTS_KEY, JSON.stringify(Array.isArray(list) ? list : []));
+}
+
+function nextInvoiceRequestNo() {
+  // Silinen veya geri alınan taleplerin numarasını yeniden kullanır.
+  const used = new Set(
+    (invoiceRequests || [])
+      .filter((r) => !r.deletedAt && r.status !== "cancelled")
+      .map((r) => Number(r.no || 0))
+      .filter((n) => n > 0)
+  );
+  let no = 1;
+  while (used.has(no)) no += 1;
+  return no;
+}
+
+function isActivePaymentId(paymentId) {
+  if (!paymentId) return false;
+  return (payments || []).some((p) => Number(p.id) === Number(paymentId) && !paymentDeletedStamp(p));
+}
+
+function syncInvoiceRequestPaymentStates() {
+  let changed = false;
+  (invoiceRequests || []).forEach((r) => {
+    if (!r || r.deletedAt) return;
+    if (r.status === "paid" && r.paymentId && !isActivePaymentId(r.paymentId)) {
+      r.status = "pending";
+      r.paymentDeletedAt = new Date().toISOString();
+      r.paidAt = null;
+      r.paymentId = null;
+      changed = true;
+    }
+  });
+  if (changed) saveInvoiceRequests(invoiceRequests);
+  return changed;
+}
+
+function formatInvoiceNo(no) {
+  return `FT-${String(Number(no || 0)).padStart(6, "0")}`;
+}
+
 /* ================== PERF CACHE (Özet + Raporlar) ================== */
 /*
               Amaç:
@@ -2503,6 +2561,7 @@ function perfComputeYearStats(year) {
 }
 
 let payments = [];
+let invoiceRequests = loadInvoiceRequests();
 let editingPaymentId = null;
 let rptMonthDetailOpen = false;
 let dashYear = new Date().getFullYear(); // başlangıç
@@ -2774,6 +2833,7 @@ function normalizeGsOrderToLocal(row) {
     updatedAt: row.updatedAt || "",
     deletedAt,
     isActive: !deletedAt && isActive,
+    invoiceRequestId: row[13] || "",
   };
 }
 
@@ -3022,6 +3082,7 @@ async function applyPaymentOnSheet(p) {
     adet: Number(p.qty || 0),
     tutarGirilen: Number(p.amount || 0),
     not: String(p.note || ""),
+    invoiceRequestId: p.invoiceRequestId || "",
     createdBy: currentUser?.username || "unknown",
   });
 }
@@ -3725,9 +3786,12 @@ function renderOrders() {
       const productIcon = o.product === "damacana" ? "💧" : "🥤";
       const creator = o.createdBy || "-";
       const dateText = formatDateTR(o.date).split(" ")[0];
-      const paidClass = paid >= qty ? "ok" : paid > 0 ? "warn" : "no";
-      const paidText = paid >= qty ? "Ödendi" : paid > 0 ? "Kısmi" : "Bekliyor";
-      const percent = qty ? Math.min(100, (paid / qty) * 100) : 0;
+      const requestedQty = Math.min(left, requestedQtyForOrder(o.id));
+      const hasRequest = left > 0 && requestedQty > 0;
+      const paidClass = paid >= qty ? "ok" : hasRequest ? "req" : paid > 0 ? "warn" : "no";
+      const paidText = paid >= qty ? "Ödendi" : hasRequest ? "Fatura Talep Edildi" : paid > 0 ? "Kısmi" : "Bekliyor";
+      const chipExtra = hasRequest ? ` • ${requestedQty} talep` : "";
+      const percent = qty ? Math.min(100, ((paid + requestedQty) / qty) * 100) : 0;
 
       return `
         <article class="order-card-mini ${paidClass}" data-id="${o.id}">
@@ -3736,7 +3800,7 @@ function renderOrders() {
               <div class="order-date">${dateText}</div>
               <div class="order-user">${creator}</div>
             </div>
-            <div class="order-paid-chip ${paidClass}">${paidText} ${paid}/${qty}</div>
+            <div class="order-paid-chip ${paidClass}">${paidText} ${paid}/${qty}${chipExtra}</div>
           </div>
 
           <div class="order-card-mid">
@@ -4143,6 +4207,24 @@ function renderSummary() {
 
   if (batteryFillEl) batteryFillEl.style.width = pct + "%";
   if (txt) txt.textContent = `${remainingQtyAll} adet kaldı (${pct}%)`;
+
+  const requested = getDashboardInvoiceRequestTotals?.() || { qty: 0, amount: 0, count: 0 };
+  const requestedQty = Math.max(0, Number(requested.qty || 0));
+  const requestedAmount = Math.max(0, Number(requested.amount || 0));
+  const unrequestedQty = Math.max(0, remainingQtyAll - requestedQty);
+  const unrequestedAmount = Math.max(0, kalan - requestedAmount);
+
+  const breakdown = document.getElementById("dashboardInvoiceBreakdown");
+  const reqQtyEl = document.getElementById("dashRequestedQty");
+  const reqAmountEl = document.getElementById("dashRequestedAmount");
+  const unreqQtyEl = document.getElementById("dashUnrequestedQty");
+  const unreqAmountEl = document.getElementById("dashUnrequestedAmount");
+
+  if (breakdown) breakdown.classList.toggle("hidden", requestedQty <= 0 && requestedAmount <= 0);
+  if (reqQtyEl) reqQtyEl.textContent = `${requestedQty} adet`;
+  if (reqAmountEl) reqAmountEl.textContent = `${formatMoneyTR(requestedAmount)} ₺`;
+  if (unreqQtyEl) unreqQtyEl.textContent = `${unrequestedQty} adet`;
+  if (unreqAmountEl) unreqAmountEl.textContent = `${formatMoneyTR(unrequestedAmount)} ₺`;
 
   // pil dolgusunu renklendir (class)
   if (batteryFillEl) {
@@ -4812,32 +4894,7 @@ function buildDebtWhatsappMessage(list) {
 }
 
 document.getElementById("btnDebtWhatsapp")?.addEventListener("click", () => {
-  const phone = (settings.whatsapp || "").replace(/\D/g, "");
-  if (!phone || phone.length < 10) {
-    uiOpen({
-      title: "Hata",
-      subtitle: "WhatsApp numarası yok",
-      body: "Ayarlar’dan 90 ile başlayacak şekilde kaydet.",
-      okText: "Tamam",
-      showCancel: false,
-    });
-    return;
-  }
-
-  const list = getDebtItems();
-  if (list.length === 0) {
-    uiOpen({
-      title: "Bilgi",
-      subtitle: "Kalan borç yok",
-      body: "Gönderilecek liste bulunamadı.",
-      okText: "Tamam",
-      showCancel: false,
-    });
-    return;
-  }
-
-  const message = buildDebtWhatsappMessage(list);
-  openWhatsApp(phone, message);
+  openInvoiceRequestModal();
 });
 function getTrashItems() {
   const o = (orders || [])
@@ -4922,6 +4979,7 @@ function purgeTrash(type, id) {
   if (type === "payment") {
     payments = (payments || []).filter((x) => Number(x.id) !== Number(id));
     savePayments(payments);
+    syncInvoiceRequestPaymentStates?.();
     autoBackupIfNeeded("Ödeme işlendi").catch(console.warn);
 
     recomputePaidFromPayments?.();
@@ -5015,6 +5073,7 @@ document.getElementById("btnTrashEmpty")?.addEventListener("click", () => {
       payments = (payments || []).filter((x) => !paymentDeletedStamp(x));
       saveOrders(orders);
       savePayments(payments);
+      syncInvoiceRequestPaymentStates?.();
 
       recomputePaidFromPayments?.();
       renderOrders?.();
@@ -5037,6 +5096,405 @@ document.querySelector(".card-settings")?.addEventListener("click", () => {
   }
   openSettings?.();
 });
+
+
+/* ================== FATURA TALEBİ AKIŞI ================== */
+function activeInvoiceRequests() {
+  return (invoiceRequests || []).filter((r) => !r.deletedAt && r.status !== "cancelled");
+}
+
+function pendingInvoiceRequests() {
+  return activeInvoiceRequests().filter((r) => r.status === "pending");
+}
+
+
+function getDashboardInvoiceRequestTotals() {
+  const totals = { qty: 0, amount: 0, count: 0 };
+  const list = typeof pendingInvoiceRequests === "function" ? pendingInvoiceRequests() : [];
+  const selectedYear = dashYear == null ? null : Number(dashYear);
+
+  (list || []).forEach((r) => {
+    let reqQty = 0;
+    let reqAmount = 0;
+
+    (r.items || []).forEach((it) => {
+      const itemYear = getYearFromDateStr(it.date || it.tarih || "");
+      if (selectedYear != null && itemYear !== selectedYear) return;
+
+      const qty = Number(it.qty || 0);
+      const unit = Number(it.unitPrice || 0);
+      const total = Number(it.total ?? qty * unit);
+      reqQty += qty;
+      reqAmount += total;
+    });
+
+    if (reqQty > 0 || reqAmount > 0) {
+      totals.count += 1;
+      totals.qty += reqQty;
+      totals.amount += reqAmount;
+    }
+  });
+
+  return totals;
+}
+
+function requestedQtyForOrder(orderId) {
+  const oid = Number(orderId);
+  return pendingInvoiceRequests().reduce((sum, r) => {
+    return sum + (r.items || []).reduce((s, it) => Number(it.orderId) === oid ? s + Number(it.qty || 0) : s, 0);
+  }, 0);
+}
+
+function getInvoiceCandidateItems() {
+  return getDebtItems()
+    .map((o) => {
+      const alreadyRequested = requestedQtyForOrder(o.id);
+      const availableQty = Math.max(0, Number(o.remainingQty || 0) - alreadyRequested);
+      return { ...o, availableQty, requestedQty: alreadyRequested };
+    })
+    .filter((x) => x.availableQty > 0)
+    .sort((a, b) => new Date(a.date) - new Date(b.date) || Number(a.id || 0) - Number(b.id || 0));
+}
+
+function buildInvoiceSelection(qtyWanted) {
+  let need = Number(qtyWanted || 0);
+  const items = [];
+  for (const o of getInvoiceCandidateItems()) {
+    if (need <= 0) break;
+    const take = Math.min(need, Number(o.availableQty || 0));
+    if (take <= 0) continue;
+    items.push({
+      orderId: Number(o.id),
+      date: o.date,
+      product: o.product,
+      qty: take,
+      unitPrice: Number(o.unitPrice || 0),
+      total: take * Number(o.unitPrice || 0),
+    });
+    need -= take;
+  }
+  return items;
+}
+
+function invoiceSelectionTotals(items) {
+  return {
+    qty: (items || []).reduce((s, x) => s + Number(x.qty || 0), 0),
+    total: (items || []).reduce((s, x) => s + Number(x.total || 0), 0),
+  };
+}
+
+function buildInvoiceWhatsappMessage(req) {
+  const rows = (req.items || []).map((it) => {
+    const tarih = formatDateShortTR(it.date).slice(0, 5);
+    const adet = Number(it.qty || 0);
+    const birim = Number(it.unitPrice || 0);
+    return `${tarih}  ${adet}x${Math.round(birim * 100) / 100}=${Math.round(adet * birim * 100) / 100}₺`;
+  });
+  const total = invoiceSelectionTotals(req.items || []);
+  return (
+    `Merhaba, aşağıdaki siparişler için fatura kesebilir misiniz?\n\n` +
+    `${formatInvoiceNo(req.no)}\n` +
+    "```\n" +
+    rows.join("\n") +
+    "\n----------------\n" +
+    `TOPLAM: ${total.qty} adet | ${Math.round(total.total * 100) / 100}₺\n` +
+    "```\n" +
+    `Fatura kesildikten sonra bilgi verebilir misiniz?`
+  );
+}
+
+function openInvoiceRequestModal() {
+  const m = document.getElementById("invoiceRequestModal");
+  if (!m) return;
+  const candidates = getInvoiceCandidateItems();
+  const totalQty = candidates.reduce((s, x) => s + Number(x.availableQty || 0), 0);
+  const totalTl = candidates.reduce((s, x) => s + Number(x.availableQty || 0) * Number(x.unitPrice || 0), 0);
+  const info = document.getElementById("invoiceRequestDebtInfo");
+  if (info) info.textContent = `Fatura talebi açılabilecek: ${totalQty} adet • ${formatMoneyTR(totalTl)} ₺`;
+  const q = document.getElementById("invoiceRequestQty");
+  if (q) q.value = "";
+  renderInvoiceRequestPreview();
+  m.classList.remove("hidden");
+  m.setAttribute("aria-hidden", "false");
+  setTimeout(() => q?.focus(), 0);
+}
+
+function closeInvoiceRequestModal() {
+  const m = document.getElementById("invoiceRequestModal");
+  if (!m) return;
+  m.classList.add("hidden");
+  m.setAttribute("aria-hidden", "true");
+}
+
+function renderInvoiceRequestPreview() {
+  const host = document.getElementById("invoiceRequestPreview");
+  if (!host) return;
+  const totalAvailable = getInvoiceCandidateItems().reduce((s, x) => s + Number(x.availableQty || 0), 0);
+  const qty = Math.min(Number(document.getElementById("invoiceRequestQty")?.value || 0), totalAvailable);
+  if (!qty || qty < 1) {
+    host.innerHTML = totalAvailable > 0
+      ? `Adet gir veya <b>Tümünü</b> seç. Uygun bekleyen borç: <b>${totalAvailable} adet</b>.`
+      : `Fatura talebi açılabilecek bekleyen borç yok.`;
+    return;
+  }
+  const items = buildInvoiceSelection(qty);
+  const t = invoiceSelectionTotals(items);
+  host.innerHTML = items.map((it) => `
+    <div class="inv-line">
+      <span>${formatDateShortTR(it.date)} • ${it.product === "damacana" ? "Damacana" : "0,5L Pet"}</span>
+      <b>${it.qty} adet</b>
+    </div>
+  `).join("") + `
+    <div class="inv-total"><span>Seçilecek</span><span>${t.qty} adet • ${formatMoneyTR(t.total)} ₺</span></div>
+  `;
+}
+
+async function createInvoiceRequestFromModal() {
+  const totalAvailable = getInvoiceCandidateItems().reduce((s, x) => s + Number(x.availableQty || 0), 0);
+  const wanted = Math.min(Number(document.getElementById("invoiceRequestQty")?.value || 0), totalAvailable);
+  if (!wanted || wanted < 1) {
+    showToast?.("Fatura talebi için adet gir", "error");
+    return;
+  }
+  const items = buildInvoiceSelection(wanted);
+  const total = invoiceSelectionTotals(items);
+  if (!items.length || total.qty < 1) {
+    showToast?.("Seçilecek sipariş bulunamadı", "error");
+    return;
+  }
+  const no = nextInvoiceRequestNo();
+  const req = {
+    id: Date.now(),
+    no,
+    code: formatInvoiceNo(no),
+    status: "pending",
+    createdAt: new Date().toISOString(),
+    createdBy: currentUser?.username || "",
+    firma: String(settings?.firmaAdi || ""),
+    items,
+    qty: total.qty,
+    amount: total.total,
+  };
+  invoiceRequests.push(req);
+  saveInvoiceRequests(invoiceRequests);
+  renderInvoiceRequests();
+  renderOrders?.();
+  renderDebtTable?.();
+  try {
+    await firebaseSaveInvoiceRequest(req);
+    await firebaseUpdateLastInvoiceNumberFromLocal();
+  } catch (e) {
+    console.warn("Fatura talebi Firebase kaydı başarısız:", e);
+    showToast?.("Talep local kaydedildi; Firebase bağlantısı kontrol edilmeli", "error");
+  }
+  closeInvoiceRequestModal();
+  showToast?.(`${req.code} oluşturuldu`, "success");
+  const phone = (settings.whatsapp || "").replace(/\D/g, "");
+  if (phone && phone.length >= 10) openWhatsApp(phone, buildInvoiceWhatsappMessage(req));
+  else showToast?.("WhatsApp numarası yok; talep kaydedildi", "info");
+}
+
+function renderInvoiceRequests() {
+  syncInvoiceRequestPaymentStates?.();
+  const host = document.getElementById("invoiceRequestsHost");
+  const info = document.getElementById("invoiceRequestsInfo");
+  if (!host) return;
+  const list = (invoiceRequests || [])
+    .filter((r) => !r.deletedAt)
+    .slice()
+    .sort((a, b) => Number(b.no || 0) - Number(a.no || 0));
+  const pending = list.filter((r) => r.status === "pending").length;
+  if (info) info.textContent = `${pending} bekleyen talep • ${list.length} toplam kayıt`;
+  if (!list.length) {
+    host.innerHTML = `<div style="padding:12px; color: rgba(156,163,175,.95);">Henüz fatura talebi yok.</div>`;
+    return;
+  }
+  host.innerHTML = list.map((r) => {
+    const st = r.status || "pending";
+    const stText = st === "paid" ? "Ödendi" : st === "cancelled" ? "Geri Alındı" : r.paymentDeletedAt ? "Ödeme Kaydı Silindi" : "Fatura Bekliyor";
+    const date = formatDateTR(r.createdAt).split(" ")[0];
+    return `
+      <article class="invoice-card" data-invoice-id="${r.id}">
+        <div class="invoice-card-top">
+          <div>
+            <div class="invoice-no">${r.code || formatInvoiceNo(r.no)}</div>
+            <div class="invoice-date">${date} • ${r.firma || "Firma"}</div>
+          </div>
+          <div class="invoice-status ${st}">${stText}</div>
+        </div>
+        <div class="invoice-card-mid">
+          <div class="invoice-mini-stat"><b>${Number(r.qty || 0)}</b><span>Talep edilen adet</span></div>
+          <div class="invoice-mini-stat"><b>${formatMoneyTR(r.amount || 0)} ₺</b><span>Tahmini tutar</span></div>
+        </div>
+        <div class="invoice-actions">
+          <button class="mini-btn" data-invoice-act="wa" data-id="${r.id}">📱 WhatsApp</button>
+          ${st === "pending" ? `<button class="save-btn" data-invoice-act="paid" data-id="${r.id}">✅ Ödendi</button><button class="ghost-btn" data-invoice-act="rollback" data-id="${r.id}">↩️ Geri Al</button>` : ""}
+          <button class="mini-btn" data-invoice-act="detail" data-id="${r.id}">👁️ Detay</button>
+          <button class="mini-btn del" data-invoice-act="delete" data-id="${r.id}">🗑️ Sil</button>
+        </div>
+      </article>`;
+  }).join("");
+
+  host.querySelectorAll("button[data-invoice-act]").forEach((btn) => {
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      const id = Number(btn.dataset.id);
+      const act = btn.dataset.invoiceAct;
+      if (act === "wa") resendInvoiceRequestWhatsapp(id);
+      if (act === "paid") markInvoiceRequestPaid(id);
+      if (act === "rollback") rollbackInvoiceRequest(id);
+      if (act === "detail") showInvoiceRequestDetail(id);
+      if (act === "delete") deleteInvoiceRequest(id);
+    });
+  });
+}
+
+function findInvoiceRequest(id) {
+  return (invoiceRequests || []).find((r) => Number(r.id) === Number(id));
+}
+
+function resendInvoiceRequestWhatsapp(id) {
+  const r = findInvoiceRequest(id);
+  if (!r) return;
+  const phone = (settings.whatsapp || "").replace(/\D/g, "");
+  if (!phone || phone.length < 10) {
+    showToast?.("WhatsApp numarası ayarlardan girilmeli", "error");
+    return;
+  }
+  openWhatsApp(phone, buildInvoiceWhatsappMessage(r));
+}
+
+function showInvoiceRequestDetail(id) {
+  const r = findInvoiceRequest(id);
+  if (!r) return;
+  const rows = (r.items || []).map((it) => `${formatDateShortTR(it.date)} • ${it.qty} adet • ${formatMoneyTR(it.total)} ₺`).join("\n");
+  uiOpen?.({
+    title: r.code || formatInvoiceNo(r.no),
+    subtitle: r.status === "paid" ? "Ödendi" : r.status === "cancelled" ? "Geri Alındı" : "Fatura bekliyor",
+    body: rows || "Detay yok",
+    okText: "Tamam",
+    showCancel: false,
+  });
+}
+
+function deleteInvoiceRequest(id) {
+  const r = findInvoiceRequest(id);
+  if (!r) return;
+  const code = r.code || formatInvoiceNo(r.no);
+  uiConfirm?.({
+    title: "Fatura Talebini Sil",
+    subtitle: `${code} listeden kaldırılacak`,
+    body: "Silinen talep ekranda görünmez. Eğer talep bekliyorsa, içindeki siparişler tekrar yeni fatura talebine dahil edilebilir. Ödeme kaydı ayrıca silinmez.",
+    okText: "Sil",
+    cancelText: "Vazgeç",
+    onOk: () => {
+      r.deletedAt = new Date().toISOString();
+      r.deletedBy = currentUser?.username || "";
+      saveInvoiceRequests(invoiceRequests);
+      renderInvoiceRequests();
+      renderOrders?.();
+      renderDebtTable?.();
+      firebaseUpdateInvoiceRequest(r.id, {
+        deletedAt: r.deletedAt,
+        deletedBy: r.deletedBy,
+        updatedAt: new Date().toISOString(),
+      }).catch(console.warn);
+      firebaseUpdateLastInvoiceNumberFromLocal().catch(console.warn);
+      showToast?.("Fatura talebi silindi", "info");
+    },
+  });
+}
+
+function rollbackInvoiceRequest(id) {
+  const r = findInvoiceRequest(id);
+  if (!r || r.status !== "pending") return;
+  uiConfirm?.({
+    title: "Talebi Geri Al",
+    subtitle: `${r.code || formatInvoiceNo(r.no)} tekrar bekleyen borca alınacak`,
+    body: "Bu işlem ödeme yapmaz; sadece fatura talebini iptal eder. Aynı adetleri tekrar yeni talebe ekleyebilirsin.",
+    okText: "Geri Al",
+    cancelText: "Vazgeç",
+    onOk: () => {
+      r.status = "cancelled";
+      r.cancelledAt = new Date().toISOString();
+      r.cancelledBy = currentUser?.username || "";
+      r.updatedAt = new Date().toISOString();
+      saveInvoiceRequests(invoiceRequests);
+      renderInvoiceRequests();
+      renderOrders?.();
+      renderDebtTable?.();
+      firebaseUpdateInvoiceRequest(r.id, {
+        status: r.status,
+        cancelledAt: r.cancelledAt,
+        cancelledBy: r.cancelledBy,
+        updatedAt: r.updatedAt,
+      }).catch(console.warn);
+      firebaseUpdateLastInvoiceNumberFromLocal().catch(console.warn);
+      showToast?.("Talep geri alındı", "info");
+    },
+  });
+}
+
+function markInvoiceRequestPaid(id) {
+  const r = findInvoiceRequest(id);
+  if (!r || r.status !== "pending") return;
+  uiConfirm?.({
+    title: "Ödendi Yap",
+    subtitle: `${r.code || formatInvoiceNo(r.no)} ödeme geçmişine işlenecek`,
+    body: `${Number(r.qty || 0)} adet • ${formatMoneyTR(r.amount || 0)} ₺\n\nIBAN'a ödeme yaptıysan onayla.`,
+    okText: "Ödendi Yap",
+    cancelText: "Vazgeç",
+    onOk: () => {
+      const pay = {
+        id: Date.now(),
+        date: new Date().toISOString(),
+        firma: (settings?.firmaAdi || "").trim(),
+        qty: Number(r.qty || 0),
+        amount: Number(r.amount || 0),
+        note: `${r.code || formatInvoiceNo(r.no)} fatura talebi ödendi`,
+        invoiceRequestId: r.id,
+      };
+      payments.push(pay);
+      savePayments(payments);
+      try { applyPaymentOnSheet(pay).catch(console.warn); } catch (e) {}
+      r.status = "paid";
+      r.paidAt = new Date().toISOString();
+      r.paymentId = pay.id;
+      r.updatedAt = new Date().toISOString();
+      saveInvoiceRequests(invoiceRequests);
+      firebaseUpdateInvoiceRequest(r.id, {
+        status: r.status,
+        paidAt: r.paidAt,
+        paymentId: r.paymentId,
+        paymentDeletedAt: null,
+        updatedAt: r.updatedAt,
+      }).catch(console.warn);
+      recomputePaidFromPayments?.();
+      renderInvoiceRequests();
+      renderPayHistory?.();
+      renderOrders?.();
+      renderSummary?.();
+      renderDebtTable?.();
+      showToast?.("Talep ödendi olarak işlendi ✅", "success");
+    },
+  });
+}
+
+document.getElementById("closeInvoiceRequestBg")?.addEventListener("click", closeInvoiceRequestModal);
+document.getElementById("closeInvoiceRequestX")?.addEventListener("click", closeInvoiceRequestModal);
+document.getElementById("btnInvoiceRequestCancel")?.addEventListener("click", closeInvoiceRequestModal);
+document.getElementById("btnOpenInvoiceRequest")?.addEventListener("click", openInvoiceRequestModal);
+document.getElementById("invoiceRequestQty")?.addEventListener("input", renderInvoiceRequestPreview);
+document.querySelectorAll(".invoice-quick").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const total = getInvoiceCandidateItems().reduce((s, x) => s + Number(x.availableQty || 0), 0);
+    const val = btn.dataset.qty === "all" ? total : Math.min(Number(btn.dataset.qty || 0), total);
+    const q = document.getElementById("invoiceRequestQty");
+    if (q) q.value = val || "";
+    renderInvoiceRequestPreview();
+  });
+});
+document.getElementById("btnInvoiceRequestCreate")?.addEventListener("click", createInvoiceRequestFromModal);
 
 /* ================== ÖDEME MODALI (Kısmi Ödeme) ================== */
 const payModal = document.getElementById("payModal");
@@ -5065,6 +5523,7 @@ function openPayModal() {
   if (info) info.textContent = "";
 
   renderPayHistory();
+  renderInvoiceRequests?.();
   payModal.classList.remove("hidden");
   payModal.setAttribute("aria-hidden", "false");
 
@@ -5127,6 +5586,7 @@ function deletePayment(id) {
       archivePaymentOnSheet(id); // Google'da pasife çek + dagitim geri al
       syncOrdersFromSheet?.(); // 1 dk beklemeden hemen günceli çek
       savePayments(payments);
+      syncInvoiceRequestPaymentStates?.();
 
       // ✅ önce ödeme tablosundan düşsün, sonra tüm hesaplar güncellensin
       renderPayHistory();
@@ -5429,8 +5889,11 @@ function initPayTabs() {
   if (!tabs || !tabPay || !tabHistory) return;
 
   function setTab(which) {
+    const tabRequests = document.getElementById("tabRequests");
+    if (tabRequests) tabRequests.classList.toggle("hidden", which !== "requests");
     tabPay.classList.toggle("hidden", which !== "pay");
     tabHistory.classList.toggle("hidden", which !== "history");
+    if (which === "requests") renderInvoiceRequests?.();
 
     tabs.querySelectorAll(".tab-btn").forEach((btn) => {
       btn.classList.toggle("active", btn.dataset.tab === which);
@@ -5444,7 +5907,7 @@ function initPayTabs() {
   });
 
   // default
-  setTab("pay");
+  setTab("requests");
 }
 
 // Sayfa açılınca 1 kere kur
@@ -5737,6 +6200,7 @@ function paymentDocToSheetRow(data = {}) {
     String(data.ozet || ""),
     data.isActive !== false,
     normalizeSoftDeleteTimestamp(data.deletedAt || ""),
+    data.invoiceRequestId || "",
   ];
 }
 
@@ -5935,6 +6399,7 @@ async function gsPost(payload) {
         amount: Number(payload.tutarGirilen || payload.amount || 0),
         amountFifo: Number(payload.tutarFifo || payload.amount || payload.tutarGirilen || 0),
         note: String(payload.not || payload.note || ""),
+        invoiceRequestId: payload.invoiceRequestId || "",
         createdBy: String(payload.createdBy || payload.actor || currentUser?.username || ""),
         createdAt: payload.createdAt || new Date().toISOString(),
         updatedAt: new Date().toISOString(),
@@ -5980,6 +6445,109 @@ document.addEventListener('DOMContentLoaded', () => {
 });
 
 
+
+
+/* ================== FIREBASE FATURA TALEPLERİ ================== */
+function normalizeInvoiceRequestDoc(data = {}) {
+  const id = data.id ?? Date.now();
+  const no = Number(data.no || String(data.code || "").replace(/\D/g, "") || 0);
+  const items = Array.isArray(data.items) ? data.items : [];
+  const total = invoiceSelectionTotals(items);
+  return {
+    id: typeof id === "number" || String(id).match(/^\d+$/) ? Number(id) : id,
+    no,
+    code: data.code || formatInvoiceNo(no),
+    status: String(data.status || "pending"),
+    createdAt: data.createdAt || new Date().toISOString(),
+    createdBy: String(data.createdBy || ""),
+    updatedAt: data.updatedAt || "",
+    firma: String(data.firma || settings?.firmaAdi || ""),
+    items,
+    qty: Number(data.qty ?? total.qty ?? 0),
+    amount: Number(data.amount ?? total.total ?? 0),
+    paidAt: data.paidAt || null,
+    paymentId: data.paymentId || null,
+    paymentDeletedAt: data.paymentDeletedAt || null,
+    cancelledAt: data.cancelledAt || null,
+    cancelledBy: data.cancelledBy || "",
+    deletedAt: data.deletedAt || null,
+    deletedBy: data.deletedBy || "",
+  };
+}
+
+function invoiceRequestsSnapshotToArray(raw) {
+  if (!raw || typeof raw !== "object") return [];
+  return Object.values(raw)
+    .map(normalizeInvoiceRequestDoc)
+    .filter((r) => r.id)
+    .sort((a, b) => Number(b.no || 0) - Number(a.no || 0));
+}
+
+async function firebaseSaveInvoiceRequest(req) {
+  if (!req?.id) return;
+  const clean = normalizeInvoiceRequestDoc(req);
+  await fbRef(`invoiceRequests/${String(clean.id)}`).set(clean);
+}
+
+async function firebaseUpdateInvoiceRequest(id, patch = {}) {
+  if (!id) return;
+  await fbRef(`invoiceRequests/${String(id)}`).update(patch);
+}
+
+async function firebaseUpdateLastInvoiceNumberFromLocal() {
+  const maxNo = (invoiceRequests || [])
+    .filter((r) => !r.deletedAt && r.status !== "cancelled")
+    .reduce((m, r) => Math.max(m, Number(r.no || 0)), 0);
+  await fbSettingsRef().update({ lastInvoiceNumber: maxNo, updatedAt: new Date().toISOString() });
+}
+
+
+async function firebaseMigrateLocalInvoiceRequestsOnce(localList = null) {
+  try {
+    const local = Array.isArray(localList) ? localList : loadInvoiceRequests();
+    const activeLocal = (local || []).filter((r) => r && r.id);
+    if (!activeLocal.length) return;
+    const snap = await fbRef("invoiceRequests").get();
+    if (snap.exists() && snap.val() && Object.keys(snap.val()).length) return;
+    const updates = {};
+    activeLocal.forEach((r) => {
+      const clean = normalizeInvoiceRequestDoc(r);
+      updates[String(clean.id)] = clean;
+    });
+    await fbRef("invoiceRequests").update(updates);
+    await firebaseUpdateLastInvoiceNumberFromLocal();
+    console.log("Fatura talepleri Firebase'e taşındı:", activeLocal.length);
+  } catch (e) {
+    console.warn("Fatura talepleri ilk aktarım yapılamadı:", e);
+  }
+}
+
+async function firebaseSyncInvoiceRequestPaymentStates() {
+  const updates = {};
+  let changed = false;
+  (invoiceRequests || []).forEach((r) => {
+    if (!r || r.deletedAt) return;
+    if (r.status === "paid" && r.paymentId && !isActivePaymentId(r.paymentId)) {
+      const now = new Date().toISOString();
+      r.status = "pending";
+      r.paymentDeletedAt = now;
+      r.paidAt = null;
+      r.paymentId = null;
+      r.updatedAt = now;
+      updates[`invoiceRequests/${String(r.id)}/status`] = "pending";
+      updates[`invoiceRequests/${String(r.id)}/paymentDeletedAt`] = now;
+      updates[`invoiceRequests/${String(r.id)}/paidAt`] = null;
+      updates[`invoiceRequests/${String(r.id)}/paymentId`] = null;
+      updates[`invoiceRequests/${String(r.id)}/updatedAt`] = now;
+      changed = true;
+    }
+  });
+  if (changed) {
+    saveInvoiceRequests(invoiceRequests);
+    try { await fbRef().update(updates); } catch (e) { console.warn("Fatura talebi ödeme senkron hatası:", e); }
+  }
+  return changed;
+}
 
 /* ================== FIREBASE ONLY REALTIME PATCH ================== */
 let __realtimeBindings = [];
@@ -6083,10 +6651,23 @@ function __applyRealtimePayments(raw) {
   savePayments(payments);
   perfInvalidate?.("payments changed");
   recomputePaidFromPayments?.();
+  firebaseSyncInvoiceRequestPaymentStates?.();
   renderPayHistory?.();
+  renderInvoiceRequests?.();
+  renderOrders?.();
   renderSummary?.();
   if (typeof renderDebtTable === "function") renderDebtTable();
   setPayLastSync?.(new Date());
+}
+
+function __applyRealtimeInvoiceRequests(raw) {
+  invoiceRequests = invoiceRequestsSnapshotToArray(raw);
+  syncInvoiceRequestPaymentStates?.();
+  saveInvoiceRequests(invoiceRequests);
+  renderInvoiceRequests?.();
+  renderOrders?.();
+  renderSummary?.();
+  if (typeof renderDebtTable === "function") renderDebtTable();
 }
 
 function startRealtimeSync() {
@@ -6097,10 +6678,13 @@ function startRealtimeSync() {
   __detachRealtimeBindings();
   __realtimeStartedFor = sessionKey;
 
+  firebaseMigrateLocalInvoiceRequestsOnce([...(invoiceRequests || [])]).catch(console.warn);
+
   __bindRealtimeValue("appSettings", __applyRealtimeSettings);
   __bindRealtimeValue("users", __applyRealtimeUsers);
   __bindRealtimeValue("orders", __applyRealtimeOrders);
   __bindRealtimeValue("payments", __applyRealtimePayments);
+  __bindRealtimeValue("invoiceRequests", __applyRealtimeInvoiceRequests);
 }
 
 function stopRealtimeSync() {
@@ -6246,3 +6830,6 @@ document.addEventListener("DOMContentLoaded", () => {
     startRealtimeSync();
   }
 });
+
+
+document.addEventListener("DOMContentLoaded", () => { renderInvoiceRequests?.(); });

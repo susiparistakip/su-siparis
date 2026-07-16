@@ -102,6 +102,8 @@ function applyPermissions() {
   if (warn) {
     warn.style.display = !adminOk && !addOk ? "block" : "none";
   }
+
+  syncSecondOrderPermissionCard();
 }
 
 function loadUsers() {
@@ -3510,6 +3512,207 @@ document
     }
   });
 
+/* ================== AYNI GÜN 2. SİPARİŞ KONTROLÜ ================== */
+function localDateKey(date = new Date()) {
+  const d = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(d.getTime())) return "";
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function orderDateKey(order = {}) {
+  const raw = String(order.date || "").trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
+  return localDateKey(raw);
+}
+
+// Tüm cihazların ortak okuduğu tek günlük yetki kaydı.
+// appSettings altında tutulduğu için mevcut Firebase izin yapısıyla uyumludur.
+function secondOrderControlRef() {
+  return fbRef("appSettings/secondOrderPermission");
+}
+
+var secondOrderPermissionListenerRef = null;
+var secondOrderPermissionListener = null;
+
+function normalizeSecondOrderPermission(value, dateKey = localDateKey()) {
+  const state = value && typeof value === "object" ? value : {};
+  return {
+    date: String(state.date || ""),
+    enabled:
+      String(state.date || "") === dateKey &&
+      (state.enabled === true || state.secondOrderPermission === true),
+  };
+}
+
+function paintSecondOrderPermissionCard(value = {}) {
+  const statusEl = document.getElementById("secondOrderPermissionStatus");
+  const button = document.getElementById("btnGrantSecondOrder");
+  const state = normalizeSecondOrderPermission(value);
+
+  if (statusEl) statusEl.textContent = state.enabled ? "🟢 Açık" : "🔒 Kapalı";
+  if (button) {
+    button.disabled = false;
+    button.textContent = state.enabled
+      ? "Bugün İçin Yetkiyi Kilitle"
+      : "Bugün İçin Yetki Ver";
+  }
+}
+
+function stopSecondOrderPermissionListener() {
+  if (secondOrderPermissionListenerRef && secondOrderPermissionListener) {
+    secondOrderPermissionListenerRef.off("value", secondOrderPermissionListener);
+  }
+  secondOrderPermissionListenerRef = null;
+  secondOrderPermissionListener = null;
+}
+
+async function countExistingFirebaseOrdersForDate(dateKey) {
+  const snapshot = await fbRef("orders").get();
+  const value = snapshot.exists() ? snapshot.val() || {} : {};
+  return Object.values(value).filter((order) => {
+    if (!order || order.isActive === false || order.deletedAt) return false;
+    return orderDateKey(order) === dateKey;
+  }).length;
+}
+
+async function reconcileSecondOrderControlForDate(dateKey) {
+  const actualOrderCount = await countExistingFirebaseOrdersForDate(dateKey);
+  const ref = secondOrderControlRef();
+
+  await ref.transaction(
+    (current) => {
+      const state = normalizeSecondOrderPermission(current, dateKey);
+
+      // Gün değiştiyse veya gün içindeki bütün siparişler silindiyse yetki kapanır.
+      if (state.date !== dateKey || actualOrderCount === 0) {
+        return { date: dateKey, enabled: false };
+      }
+
+      return { date: dateKey, enabled: state.enabled };
+    },
+    undefined,
+    false,
+  );
+
+  return actualOrderCount;
+}
+
+async function syncSecondOrderPermissionCard() {
+  stopSecondOrderPermissionListener();
+  if (!isAdminActive()) return;
+
+  try {
+    const todayKey = localDateKey();
+    await reconcileSecondOrderControlForDate(todayKey);
+    const ref = secondOrderControlRef();
+    const listener = (snapshot) => {
+      paintSecondOrderPermissionCard(snapshot.exists() ? snapshot.val() : {});
+    };
+    secondOrderPermissionListenerRef = ref;
+    secondOrderPermissionListener = listener;
+    ref.on("value", listener, () => paintSecondOrderPermissionCard({}));
+  } catch (error) {
+    console.warn("2. sipariş yetkisi durumu okunamadı:", error);
+    paintSecondOrderPermissionCard({});
+  }
+}
+
+async function grantSecondOrderPermissionForToday() {
+  if (!isAdminActive()) return;
+
+  const button = document.getElementById("btnGrantSecondOrder");
+  if (button) button.disabled = true;
+
+  try {
+    const todayKey = localDateKey();
+    const existingCount = await reconcileSecondOrderControlForDate(todayKey);
+    const ref = secondOrderControlRef();
+
+    if (existingCount < 1) {
+      await ref.set({ date: todayKey, enabled: false });
+      showToast("Bugün henüz sipariş olmadığı için yetki açılamaz.", "info");
+      return;
+    }
+
+    let opened = false;
+    await ref.transaction(
+      (current) => {
+        const state = normalizeSecondOrderPermission(current, todayKey);
+        opened = !state.enabled;
+        return { date: todayKey, enabled: opened };
+      },
+      undefined,
+      false,
+    );
+
+    showToast(
+      opened
+        ? "Bugün için 2. sipariş yetkisi açıldı ✅"
+        : "Bugün için 2. sipariş yetkisi kilitlendi 🔒",
+      opened ? "success" : "info",
+    );
+  } catch (error) {
+    console.warn("2. sipariş yetkisi değiştirilemedi:", error);
+    showToast("Yetki değiştirilemedi. İnternet bağlantısını kontrol edin.", "error");
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
+document
+  .getElementById("btnGrantSecondOrder")
+  ?.addEventListener("click", grantSecondOrderPermissionForToday);
+
+document.addEventListener("DOMContentLoaded", syncSecondOrderPermissionCard);
+
+async function reserveOrderSlotForDate(dateKey) {
+  const existingCount = await countExistingFirebaseOrdersForDate(dateKey);
+  const ref = secondOrderControlRef();
+  let resultReason = "blocked";
+
+  const result = await ref.transaction(
+    (current) => {
+      const state = normalizeSecondOrderPermission(current, dateKey);
+
+      // Günün ilk siparişi için yetki gerekmez; açık kalmış yetki de kapatılır.
+      if (existingCount === 0) {
+        resultReason = "first";
+        return { date: dateKey, enabled: false };
+      }
+
+      // Gün içinde sipariş varsa yalnızca Firebase'deki açık yetki kullanılabilir.
+      if (state.enabled === true) {
+        resultReason = "permission";
+        return { date: dateKey, enabled: false };
+      }
+
+      resultReason = "blocked";
+      return;
+    },
+    undefined,
+    false,
+  );
+
+  return {
+    allowed: result.committed === true,
+    usedPermission: result.committed === true && resultReason === "permission",
+  };
+}
+
+function showDuplicateOrderWarning() {
+  uiOpen({
+    title: "Sipariş Oluşturulamadı",
+    subtitle: "",
+    body:
+      "Bugün için zaten su siparişi oluşturulmuştur.<br><br>İkinci sipariş oluşturabilmek için yöneticinizden yetki alınız.",
+    okText: "Tamam",
+    showCancel: false,
+  });
+}
+
 /* ================== YENİ SİPARİŞ MODAL ================== */
 const modal = document.getElementById("orderModal");
 function setTodayToDateInput() {
@@ -3674,7 +3877,7 @@ function openWhatsApp(phone, message) {
   setTimeout(() => iframe.remove(), 800);
 }
 
-document.getElementById("btnSendWhatsapp")?.addEventListener("click", () => {
+document.getElementById("btnSendWhatsapp")?.addEventListener("click", async () => {
   const info = document.getElementById("orderInfo");
 
   const qtyRaw = document.getElementById("ordQty")?.value;
@@ -3746,6 +3949,26 @@ document.getElementById("btnSendWhatsapp")?.addEventListener("click", () => {
 
   const dateVal = document.getElementById("ordDate")?.value; // YYYY-MM-DD
   const message = `${qty} adet ${productName} alabilir miyiz?`;
+
+  if (editingOrderId == null) {
+    const orderDateKey = dateVal || localDateKey();
+    const submitButton = document.getElementById("btnSendWhatsapp");
+    if (submitButton) submitButton.disabled = true;
+
+    try {
+      const reservation = await reserveOrderSlotForDate(orderDateKey);
+      if (!reservation.allowed) {
+        showDuplicateOrderWarning();
+        return;
+      }
+    } catch (error) {
+      console.warn("Sipariş tarih kontrolü yapılamadı:", error);
+      showToast("Sipariş kontrolü yapılamadı. İnternet bağlantısını kontrol edin.", "error");
+      return;
+    } finally {
+      if (submitButton) submitButton.disabled = false;
+    }
+  }
 
   // ✅ 1) Önce kaydet (düzenleme/yeni) — WhatsApp’a bakmadan
   if (editingOrderId != null) {
@@ -4201,6 +4424,15 @@ function deleteOrder(id, afterDelete) {
 
       // ✅ Google Sheets tarafında da arşivle
       await archiveOrderOnSheet(id);
+
+      const deletedDateKey = orderDateKey(o);
+      if (deletedDateKey) {
+        try {
+          await reconcileSecondOrderControlForDate(deletedDateKey);
+        } catch (error) {
+          console.warn("Sipariş silme sonrası yetki durumu güncellenemedi:", error);
+        }
+      }
 
       currentPage = 1;
       renderOrders();

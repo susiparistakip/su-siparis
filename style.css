@@ -624,6 +624,52 @@ header h1 {
   z-index: 0;
 }
 
+/* ===== 2. Sipariş Yetkisi ===== */
+.second-order-card {
+  border-radius: 14px;
+  padding: 9px 10px;
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  background: rgba(15, 23, 42, 0.58);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.32);
+  display: grid;
+  gap: 7px;
+}
+
+.second-order-title {
+  font-size: 13px;
+  font-weight: 850;
+}
+
+.second-order-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: #cbd5e1;
+}
+
+.second-order-status-row strong {
+  color: #e5e7eb;
+  font-size: 12px;
+}
+
+.second-order-btn {
+  width: 100%;
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  border-radius: 10px;
+  padding: 7px 9px;
+  background: rgba(14, 165, 233, 0.16);
+  color: #e5e7eb;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.second-order-btn:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
 /* ===== Bottom Nav ===== */
 .bottom-nav {
   position: fixed;

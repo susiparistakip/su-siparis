@@ -19,9 +19,6 @@
       <header>
         <div>
           <h1>Su Sipariş Takip</h1>
-          <div class="subtitle">
-            Sipariş,borç ve ödemeleri tek ekranda yönet
-          </div>
         </div>
 
         <div class="right">
@@ -40,18 +37,6 @@
             </button>
           </div>
 
-          <div class="account-anchor">
-            <button id="btnAccount" class="user-chip" type="button">
-              <span class="user-avatar">👤</span>
-              <span id="userChipText" class="user-name">Giriş</span>
-            </button>
-
-            <div id="accountMenu" class="account-menu hidden">
-              <button id="btnLogout" class="account-menu-item">
-                🚪 Çıkış Yap
-              </button>
-            </div>
-          </div>
         </div>
       </header>
       <!-- ÖZET -->
@@ -160,6 +145,14 @@
         </div>
       </div>
       <!-- ===== SAYFALAR (Screen/Page alanı) ===== -->
+
+      <div class="daily-order-gate" id="dailyOrderGate">
+        <div class="daily-order-gate-copy">
+          <div class="daily-order-gate-title">Günlük ek sipariş yetkisi</div>
+          <div class="daily-order-gate-desc" id="dailyOrderGateText">Günlük sipariş durumu kontrol ediliyor…</div>
+        </div>
+        <button class="btn daily-order-gate-btn" id="btnDailyOrderGate" type="button">Durumu Kontrol Et</button>
+      </div>
 
       <!-- Dashboard zaten burada görünüyor: summary-section + action-row -->
       <!-- ===== Profiller SAYFASI ===== -->
@@ -733,12 +726,30 @@
           </span>
         </button> -->
 
-        <button class="nav-item" data-page="ayarlar" type="button" aria-label="Ayarlar" title="Ayarlar">
+        <button class="nav-item" data-page="ayarlar" data-perm="admin" type="button" aria-label="Ayarlar" title="Ayarlar">
           <span class="nav-icon" aria-hidden="true">
             <span style="font-size: 24px; line-height: 1;">⚙</span>
           </span>
         </button>
+
+        <button id="btnAccount" class="nav-account-btn" type="button" aria-label="Hesap" title="Hesap">
+          <span class="nav-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 12.2a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"/><path d="M4.8 20c1.2-3.8 4-5.7 7.2-5.7s6 1.9 7.2 5.7"/></svg>
+          </span>
+          <span id="userChipText" class="nav-account-text">Giriş</span>
+        </button>
       </nav>
+
+      <div id="accountMenu" class="account-menu navbar-account-menu hidden" role="dialog" aria-label="Hesap menüsü">
+        <div class="navbar-account-head">
+          <span class="navbar-account-avatar" aria-hidden="true">👤</span>
+          <div class="navbar-account-identity">
+            <div id="accountMenuUserName" class="navbar-account-name">Kullanıcı</div>
+            <div id="accountMenuRole" class="navbar-account-role">Hesap</div>
+          </div>
+        </div>
+        <button id="btnLogout" class="account-menu-item navbar-logout-btn" type="button">🚪 Çıkış Yap</button>
+      </div>
       <!-- ================== KALAN BORÇ MODAL ================== -->
       <div id="debtModal" class="modal hidden" aria-hidden="true">
         <div class="modal-backdrop" id="closeDebtBg"></div>
@@ -751,7 +762,7 @@
 
           <div class="debt-top">
             <div class="debt-meta" id="debtTotals">0 adet • 0 ₺</div>
-            <button class="mini-btn" id="btnDebtWhatsapp">
+            <button class="mini-btn" id="btnDebtWhatsapp" data-perm="admin"style="display: none !important;">
               Fatura Talebi Oluştur
             </button>
           </div>

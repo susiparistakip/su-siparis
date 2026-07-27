@@ -161,6 +161,7 @@ const SESSION_KEY = "su_session_v1";
 function applyPermissions() {
   const adminOk = isAdminActive();
   const addOk = canAddOrder();
+  document.body.classList.toggle("is-admin", adminOk);
 
   // ---- Sipariş ekleme (admin + active user)
   document.querySelectorAll("[data-perm='add']").forEach((el) => {
@@ -300,11 +301,28 @@ function canAddOrder() {
 function updateUserChip() {
   const t = document.getElementById("userChipText");
   if (!t) return;
+  const accountButton = document.getElementById("btnAccount");
+  const menuName = document.getElementById("accountMenuUserName");
+  const menuRole = document.getElementById("accountMenuRole");
   if (currentUser?.username) {
     t.textContent =
       currentUser.username + (currentUser.role === "admin" ? " (A)" : "");
+    if (accountButton) {
+      accountButton.title = `Hesap: ${t.textContent}`;
+      accountButton.setAttribute("aria-label", `Hesap: ${t.textContent}`);
+      accountButton.classList.toggle("admin", currentUser.role === "admin");
+    }
+    if (menuName) menuName.textContent = currentUser.username;
+    if (menuRole) menuRole.textContent = currentUser.role === "admin" ? "Admin hesabı" : "Kullanıcı hesabı";
   } else {
     t.textContent = "Giriş";
+    if (accountButton) {
+      accountButton.title = "Giriş";
+      accountButton.setAttribute("aria-label", "Giriş");
+      accountButton.classList.remove("admin");
+    }
+    if (menuName) menuName.textContent = "Giriş yapılmadı";
+    if (menuRole) menuRole.textContent = "Hesap";
   }
 }
 // 🔒 App lock/unlock (minimum fix)
@@ -1109,6 +1127,7 @@ function showPage(key) {
   document
     .querySelectorAll(".nav-item")
     .forEach((b) => b.classList.remove("active"));
+  document.getElementById("btnAccount")?.classList.remove("active");
   document
     .querySelector(`.nav-item[data-page="${key}"]`)
     ?.classList.add("active");
@@ -3878,7 +3897,7 @@ function fillPriceFromSettings() {
 }
 
 // Yeni Sipariş kartına basınca aç
-document.querySelector(".card-order")?.addEventListener("click", () => {
+document.querySelector(".card-order")?.addEventListener("click", async () => {
   if (!canAddOrder()) {
     uiOpen({
       title: "Yetki Yok ⛔",
@@ -3890,6 +3909,7 @@ document.querySelector(".card-order")?.addEventListener("click", () => {
     return;
   }
 
+  if (!(await canCreateNewOrderToday())) return;
   openModal();
 });
 
@@ -3981,7 +4001,7 @@ function openWhatsApp(phone, message) {
   setTimeout(() => iframe.remove(), 800);
 }
 
-document.getElementById("btnSendWhatsapp")?.addEventListener("click", () => {
+document.getElementById("btnSendWhatsapp")?.addEventListener("click", async () => {
   const info = document.getElementById("orderInfo");
 
   const qtyRaw = document.getElementById("ordQty")?.value;
@@ -4086,13 +4106,20 @@ document.getElementById("btnSendWhatsapp")?.addEventListener("click", () => {
     editingOrderId = null;
     showToast("Sipariş güncellendi ✅", "success");
   } else {
-    addOrder({
-      product,
-      qty,
-      unitPrice: unit,
-      date: dateVal,
-    });
-    showToast("Sipariş kaydedildi ✅", "success");
+    if (!(await canCreateNewOrderToday())) return;
+    const saveButton = document.getElementById("btnSendWhatsapp");
+    if (saveButton) { saveButton.disabled = true; saveButton.textContent = "Kaydediliyor…"; }
+    try {
+      await addOrder({ product, qty, unitPrice: unit, date: dateVal });
+      showToast("Sipariş kaydedildi ✅", "success");
+    } catch (error) {
+      console.warn("Sipariş kaydedilemedi:", error);
+      showToast("Sipariş Firebase'e kaydedilemedi.", "error");
+      if (info) info.textContent = "❗ Sipariş kaydedilemedi. Tekrar dene.";
+      return;
+    } finally {
+      if (saveButton) { saveButton.disabled = false; saveButton.textContent = "Siparişi Kaydet"; }
+    }
   }
 
   // ✅ 2) Sonra “Gönderelim mi?” popup’u aç
@@ -4263,8 +4290,14 @@ function doLogoutConfirm() {
 
 // Popup sistemi hazır → artık otomatik yedek sorusunu güvenle açabiliriz
 
-function addOrder({ product, qty, unitPrice, date }) {
+async function addOrder({ product, qty, unitPrice, date }) {
   const orderDate = date ? new Date(date) : new Date();
+  const wasAdditionalOrder = getTodayActiveOrderCount() > 0;
+  let permissionClaimed = false;
+  if (wasAdditionalOrder) {
+    permissionClaimed = await claimDailyOrderPermission();
+    if (!permissionClaimed) throw new Error("Ek sipariş yetkisi kapalı veya daha önce kullanılmış");
+  }
 
   const order = {
     id: Date.now(),
@@ -4279,15 +4312,25 @@ function addOrder({ product, qty, unitPrice, date }) {
     createdByUid: getCurrentActorUid(),
   };
 
-  orders.push(order);
+  try {
+    const result = await pushOrderToSheet(order);
+    if (result?.ok === false) throw new Error(result?.message || "Sipariş Firebase'e yazılamadı");
+  } catch (error) {
+    if (permissionClaimed) await restoreClaimedDailyOrderPermission().catch(console.warn);
+    throw error;
+  }
+
+  // Firebase canlı dinleyicisi kayıt cevabı gelmeden aynı siparişi eklemiş olabilir.
+  // Aynı ID'yi yerelde ikinci kez ekleme; kullanıcı ekranındaki sahte çift kaydı önle.
+  if (!(orders || []).some((item) => Number(item.id) === Number(order.id))) {
+    orders.push(order);
+  }
   currentPage = 1;
-
   saveOrders(orders);
-  // Google Sheets'e de yaz (SADECE YENİ SİPARİŞTE)
-  pushOrderToSheet(order).catch(console.warn);
-
   renderOrders();
   renderSummary();
+  renderDailyOrderGate();
+  return order;
 }
 
 function formatDateTR(iso) {
@@ -4511,6 +4554,7 @@ function deleteOrder(id, afterDelete) {
 
       // ✅ Google Sheets tarafında da arşivle
       await archiveOrderOnSheet(id);
+      if (getTodayActiveOrderCount() === 0) await closeDailyOrderPermissionAfterOrder().catch(console.warn);
 
       currentPage = 1;
       renderOrders();
@@ -5528,8 +5572,11 @@ function renderDebtTable() {
       <td style="text-align:right;">${formatMoneyTR(o.remainingQty * Number(o.unitPrice || 0))} ₺</td>
       <td style="text-align:right; white-space:nowrap;">
         <button class="ico-btn ico-edit" data-debt-act="edit" data-id="${o.id}">✏️</button>
-        <button class="ico-btn ico-del"  data-debt-act="del"  data-id="${o.id}">🗑️</button>
-      </td>
+        ${
+          isAdminActive()
+            ? `<button class="ico-btn ico-del" data-debt-act="del" data-id="${o.id}">🗑️</button>`
+            : ""
+        }      </td>
     </tr>
   `,
     )
@@ -7017,6 +7064,120 @@ function fbSettingsRef() {
   return fbRef("appSettings");
 }
 
+/* ================== GÜNLÜK EK SİPARİŞ YETKİSİ ================== */
+let dailyOrderGateState = null;
+
+function getLocalDayKey(value = new Date()) {
+  const d = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(d.getTime())) return "";
+  return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-");
+}
+
+function getTodayActiveOrderCount() {
+  const today = getLocalDayKey();
+  return (orders || []).filter((o) => {
+    if (!o || orderDeletedStamp(o)) return false;
+    return String(o.date || "").slice(0, 10) === today || getLocalDayKey(o.date) === today;
+  }).length;
+}
+
+function normalizeDailyOrderGate(raw) {
+  const today = getLocalDayKey(), value = raw && typeof raw === "object" ? raw : {};
+  if (String(value.date || "") !== today) return { date: today, isOpen: false, requested: false, requestedBy: "" };
+  return { date: today, isOpen: value.isOpen === true, requested: value.requested === true, requestedBy: String(value.requestedBy || "") };
+}
+
+async function ensureDailyOrderGate() {
+  const today = getLocalDayKey(), ref = fbRef("dailyOrderGate");
+  const result = await ref.transaction((current) => {
+    if (!current || String(current.date || "") !== today) return { date: today, isOpen: false, requested: false, requestedBy: "", updatedAt: new Date().toISOString() };
+    return;
+  });
+  dailyOrderGateState = normalizeDailyOrderGate(result.snapshot.val());
+  renderDailyOrderGate();
+  return dailyOrderGateState;
+}
+
+async function readDailyOrderGate() {
+  await ensureDailyOrderGate();
+  const snap = await fbRef("dailyOrderGate").get();
+  dailyOrderGateState = normalizeDailyOrderGate(snap.val());
+  renderDailyOrderGate();
+  return dailyOrderGateState;
+}
+
+async function requestDailyOrderPermission() {
+  if (!currentUser?.username || isAdminActive()) return;
+  if (getTodayActiveOrderCount() < 1) return showToast?.("Bugünün ilk siparişi için onay gerekmiyor.", "info");
+  const state = await readDailyOrderGate();
+  if (state.isOpen) return showToast?.("Ek sipariş yetkin zaten açık.", "success");
+  await fbRef("dailyOrderGate").update({ date: getLocalDayKey(), isOpen: false, requested: true, requestedBy: String(currentUser.username || ""), requestedAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+  showToast?.("Sipariş yetkisi adminden talep edildi.", "success");
+}
+
+async function setDailyOrderPermission(isOpen) {
+  if (!isAdminActive()) return false;
+  await fbRef("dailyOrderGate").update({ date: getLocalDayKey(), isOpen: !!isOpen, requested: false, requestedBy: "", approvedBy: isOpen ? String(currentUser.username || "") : "", approvedAt: isOpen ? new Date().toISOString() : "", updatedAt: new Date().toISOString() });
+  showToast?.(isOpen ? "Ek sipariş yetkisi açıldı ✅" : "Ek sipariş yetkisi kapatıldı 🔒", isOpen ? "success" : "info");
+  return true;
+}
+
+async function closeDailyOrderPermissionAfterOrder() {
+  await fbRef("dailyOrderGate").update({ date: getLocalDayKey(), isOpen: false, requested: false, requestedBy: "", approvedBy: "", approvedAt: "", consumedBy: String(currentUser?.username || ""), consumedAt: new Date().toISOString(), updatedAt: new Date().toISOString() });
+}
+
+async function claimDailyOrderPermission() {
+  const today = getLocalDayKey();
+  const result = await fbRef("dailyOrderGate").transaction((current) => {
+    if (!current || String(current.date || "") !== today || current.isOpen !== true) return;
+    return { ...current, isOpen: false, requested: false, requestedBy: "", consumedBy: String(currentUser?.username || ""), consumedAt: new Date().toISOString(), updatedAt: new Date().toISOString() };
+  });
+  return result.committed === true;
+}
+
+async function restoreClaimedDailyOrderPermission() {
+  const today = getLocalDayKey();
+  await fbRef("dailyOrderGate").transaction((current) => {
+    if (!current || String(current.date || "") !== today) return;
+    if (String(current.consumedBy || "") !== String(currentUser?.username || "")) return;
+    return { ...current, isOpen: true, consumedBy: "", consumedAt: "", updatedAt: new Date().toISOString() };
+  });
+}
+
+async function canCreateNewOrderToday({ showDialog = true } = {}) {
+  if (!canAddOrder()) return false;
+  if (getTodayActiveOrderCount() < 1) return true;
+  try {
+    const state = await readDailyOrderGate();
+    if (state.isOpen) return true;
+    if (showDialog && isAdminActive()) uiConfirm({ title: "Ek sipariş yetkisi kapalı 🔒", subtitle: "Bugün daha önce sipariş girilmiş.", body: state.requested ? `${state.requestedBy || "Bir kullanıcı"} yeniden sipariş verebilmek için onay bekliyor.` : "Yeni sipariş girebilmek için günlük yetkiyi açmalısın.", okText: "Yetkiyi Aç", cancelText: "Vazgeç", onOk: () => setDailyOrderPermission(true).catch(console.warn) });
+    else if (showDialog) uiConfirm({ title: state.requested ? "Onay bekleniyor ⏳" : "Admin onayı gerekli 🔒", subtitle: "Bugün ikinci bir sipariş verilemez.", body: state.requested ? "Talebin admine iletildi. Admin yetkiyi açınca yeniden deneyebilirsin." : "Yeniden sipariş verebilmek için adminden yetki talep et.", okText: state.requested ? "Tamam" : "Onay Talep Et", cancelText: "Vazgeç", onOk: state.requested ? null : () => requestDailyOrderPermission().catch(console.warn) });
+    return false;
+  } catch (error) {
+    console.warn("Günlük sipariş yetkisi okunamadı:", error);
+    if (showDialog) uiOpen({ title: "Yetki kontrol edilemedi", subtitle: "İnternet bağlantısını kontrol et.", body: "Sipariş güvenliği için işlem durduruldu. Biraz sonra yeniden dene.", okText: "Tamam", showCancel: false });
+    return false;
+  }
+}
+
+function renderDailyOrderGate() {
+  const host = document.getElementById("dailyOrderGate"), text = document.getElementById("dailyOrderGateText"), button = document.getElementById("btnDailyOrderGate");
+  if (!host || !text || !button || !currentUser?.username) return;
+  const state = normalizeDailyOrderGate(dailyOrderGateState), count = getTodayActiveOrderCount();
+  host.classList.toggle("is-open", count > 0 && state.isOpen);
+  host.classList.toggle("is-requested", count > 0 && !state.isOpen && state.requested);
+  if (count < 1) { text.textContent = "Bugünün ilk siparişi serbest; onay gerekmiyor."; button.textContent = "İlk Sipariş Serbest"; button.disabled = true; return; }
+  if (state.isOpen) { text.textContent = "Ek sipariş yetkisi açık. Yeni siparişten sonra otomatik kilitlenecek."; button.textContent = isAdminActive() ? "Yetkiyi Kapat" : "Sipariş Verebilirsin"; button.disabled = !isAdminActive(); return; }
+  if (state.requested) { text.textContent = `${state.requestedBy || "Kullanıcı"} ek sipariş için admin onayı bekliyor.`; button.textContent = isAdminActive() ? "Onayla ve Aç" : "Onay Bekleniyor"; button.disabled = !isAdminActive(); return; }
+  text.textContent = "Bugün sipariş girilmiş; yeni sipariş için admin onayı gerekli.";
+  button.textContent = isAdminActive() ? "Yetkiyi Aç" : "Onay Talep Et"; button.disabled = false;
+}
+
+document.getElementById("btnDailyOrderGate")?.addEventListener("click", async () => {
+  const state = normalizeDailyOrderGate(dailyOrderGateState);
+  if (isAdminActive()) await setDailyOrderPermission(!state.isOpen); else await requestDailyOrderPermission();
+});
+
 function snapshotToArray(value) {
   if (!value || typeof value !== "object") return [];
   return Object.entries(value).map(([id, item]) => ({
@@ -7596,8 +7757,14 @@ function __applyRealtimeOrders(raw) {
 
   renderOrders?.();
   renderSummary?.();
+  renderDailyOrderGate?.();
   if (typeof renderDebtTable === "function") renderDebtTable();
   setOrdersLastSync?.(new Date());
+}
+
+function __applyRealtimeDailyOrderGate(raw) {
+  dailyOrderGateState = normalizeDailyOrderGate(raw);
+  renderDailyOrderGate();
 }
 
 function __applyRealtimePayments(raw) {
@@ -7654,6 +7821,7 @@ function startRealtimeSync() {
   __bindRealtimeValue("orders", __applyRealtimeOrders);
   __bindRealtimeValue("payments", __applyRealtimePayments);
   __bindRealtimeValue("invoiceRequests", __applyRealtimeInvoiceRequests);
+  __bindRealtimeValue("dailyOrderGate", __applyRealtimeDailyOrderGate);
 }
 
 function stopRealtimeSync() {
@@ -7804,3 +7972,55 @@ document.addEventListener("DOMContentLoaded", () => {
 document.addEventListener("DOMContentLoaded", () => {
   renderInvoiceRequests?.();
 });
+
+/* Navbar hesap butonu: eski birden fazla hesap dinleyicisinden bağımsız, kesin tıklama akışı. */
+(function bindNavbarAccountMenu() {
+  function restoreActivePageButton() {
+    document.getElementById("btnAccount")?.classList.remove("active");
+    document.querySelectorAll(".nav-item").forEach((item) => item.classList.remove("active"));
+    const pageKey = window.currentPage || "dashboard";
+    document.querySelector(`.nav-item[data-page="${pageKey}"]`)?.classList.add("active");
+  }
+
+  function closeNavbarAccountMenu() {
+    document.getElementById("accountMenu")?.classList.add("hidden");
+    restoreActivePageButton();
+  }
+
+  document.addEventListener("click", (event) => {
+    const accountButton = event.target.closest?.("#btnAccount");
+    const logoutButton = event.target.closest?.("#btnLogout");
+    const accountMenu = document.getElementById("accountMenu");
+
+    if (accountButton) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      if (!currentUser?.username) {
+        openAuth();
+        return;
+      }
+      updateUserChip();
+      const willOpen = accountMenu?.classList.contains("hidden");
+      if (willOpen) {
+        document.querySelectorAll(".nav-item").forEach((item) => item.classList.remove("active"));
+        accountButton.classList.add("active");
+        accountMenu?.classList.remove("hidden");
+      } else {
+        closeNavbarAccountMenu();
+      }
+      return;
+    }
+
+    if (logoutButton) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      closeNavbarAccountMenu();
+      doLogoutConfirm();
+      return;
+    }
+
+    if (accountMenu && !accountMenu.contains(event.target)) {
+      closeNavbarAccountMenu();
+    }
+  }, true);
+})();

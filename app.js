@@ -1,4 +1,83 @@
 const ADMIN_WHATSAPP_E164 = "905311012925";
+
+const FIREBASE_AUTH_ACCOUNTS = Object.freeze({
+  MUSTAFA: Object.freeze({
+    username: "MUSTAFA",
+    email: "mustafa@susiparistakip.app",
+    uid: "InLukGVidBUo4i3uIvc0TFNPkOW2",
+    displayName: "Mustafa YARGIN",
+  }),
+  BERAT: Object.freeze({
+    username: "BERAT",
+    email: "berat@susiparistakip.app",
+    uid: "OH70DErllrf520bPJ7hJZLJTw9U2",
+    displayName: "Berat BERBER",
+  }),
+  VELI: Object.freeze({
+    username: "VELİ",
+    email: "veli@susiparistakip.app",
+    uid: "0cYXRxyKVRT29ogNmnb2LNSx7GA2",
+    displayName: "Veli AKARSU",
+  }),
+  OZLEM: Object.freeze({
+    username: "ÖZLEM",
+    email: "ozlem@susiparistakip.app",
+    uid: "pJuwmeyZHFVqKyePDd7oLl7JQj93",
+    displayName: "Özlem YARGIN",
+  }),
+});
+
+function normalizeAuthUsername(value) {
+  return String(value || "")
+    .trim()
+    .toUpperCase()
+    .replaceAll("İ", "I")
+    .replaceAll("ı", "I")
+    .replaceAll("Ş", "S")
+    .replaceAll("Ğ", "G")
+    .replaceAll("Ü", "U")
+    .replaceAll("Ö", "O")
+    .replaceAll("Ç", "C");
+}
+
+function getFirebaseAuthAccount(username) {
+  const normalized = normalizeAuthUsername(username);
+  const direct = FIREBASE_AUTH_ACCOUNTS[normalized];
+  if (direct) return direct;
+
+  return (
+    Object.values(FIREBASE_AUTH_ACCOUNTS).find((account) => {
+      const emailName = String(account.email || "").split("@")[0];
+      return [account.username, account.displayName, emailName].some(
+        (value) => normalizeAuthUsername(value) === normalized,
+      );
+    }) || null
+  );
+}
+
+function findDatabaseUserForAuthAccount(users, account) {
+  if (!account) return null;
+  return (
+    (Array.isArray(users) ? users : []).find((user) => {
+      const matchedAccount = getFirebaseAuthAccount(user?.username);
+      return matchedAccount && String(matchedAccount.uid) === String(account.uid);
+    }) || null
+  );
+}
+
+function getCurrentActorName() {
+  return String(
+    currentUser?.displayName || currentUser?.username || "unknown",
+  );
+}
+
+function getCurrentActorUsername() {
+  return String(currentUser?.username || "unknown");
+}
+
+function getCurrentActorUid() {
+  return String(currentUser?.uid || "");
+}
 // Örnek: Türkiye için başında + yok: "905551112233"
 function getLoginIdentifier() {
   // Buraya senin login ekranındaki kullanıcı input id'lerini yazdım.
@@ -19,12 +98,9 @@ function buildResetMessage() {
   const typedUser = getLoginIdentifier();
   const when = new Date().toLocaleString("tr-TR");
 
-  const passVal = (document.getElementById("loginPass")?.value || "").trim();
-  const pinHint = /^\d{4}$/.test(passVal) ? " (4 haneli PIN denedi)" : "";
-
   return (
-    `Merhaba, şifre/PIN sıfırlama talep ediyorum.\n` +
-    `Kullanıcı: ${typedUser}${pinHint}\n` +
+    `Merhaba, Firebase şifre sıfırlama talep ediyorum.\n` +
+    `Kullanıcı: ${typedUser}\n` +
     `Tarih/Saat: ${when}\n` +
     `Not: Giriş ekranından yönlendirildim.`
   );
@@ -102,8 +178,6 @@ function applyPermissions() {
   if (warn) {
     warn.style.display = !adminOk && !addOk ? "block" : "none";
   }
-
-  syncSecondOrderPermissionCard();
 }
 
 function loadUsers() {
@@ -276,76 +350,15 @@ function initAuthUI() {
     });
   }
 
-  // Signup şifre göster/gizle (opsiyonel)
-  const _btnShowSign = document.getElementById("btnShowSign");
-  const _sp = document.getElementById("signPass");
-  if (_btnShowSign && _sp) {
-    _btnShowSign.addEventListener("click", () => {
-      _sp.type = _sp.type === "password" ? "text" : "password";
-      _sp.focus({ preventScroll: true });
-    });
-  }
-
-  // Tabs (LoginNew) varsa onu kullan, yoksa checkbox’ı kullan (geriye uyumlu)
-  const tabLogin = document.getElementById("tabLogin");
-  const tabSignup = document.getElementById("tabSignup");
+  // Firebase Authentication kullanıldığı için giriş ekranında yalnızca oturum açma bulunur.
   const loginBox = document.getElementById("authLoginBox");
-  const signupBox = document.getElementById("authSignupBox");
-
-  function setAuthTab(which) {
-    const isLogin = which === "login";
-    if (tabLogin && tabSignup) {
-      tabLogin.classList.toggle("active", isLogin);
-      tabSignup.classList.toggle("active", !isLogin);
-      tabLogin.setAttribute("aria-selected", String(isLogin));
-      tabSignup.setAttribute("aria-selected", String(!isLogin));
-    }
-    if (loginBox) loginBox.style.display = isLogin ? "grid" : "none";
-    if (signupBox) signupBox.style.display = isLogin ? "none" : "grid";
-    setAuthMsg("", 1);
-    setAuthMsg("", 2);
-  }
-
-  if (tabLogin && tabSignup) {
-    tabLogin.addEventListener("click", () => setAuthTab("login"));
-    tabSignup.addEventListener("click", () => setAuthTab("signup"));
-    document
-      .getElementById("btnBackLogin")
-      ?.addEventListener("click", () => setAuthTab("login"));
-    setAuthTab("login");
-  } else {
-    // Üye ol checkbox => signup aç (eski UI)
-    document.getElementById("goSignup")?.addEventListener("change", (e) => {
-      const on = !!e.target.checked;
-      document.getElementById("authLoginBox").style.display = on
-        ? "none"
-        : "grid";
-      document.getElementById("authSignupBox").style.display = on
-        ? "grid"
-        : "none";
-      setAuthMsg("", 1);
-      setAuthMsg("", 2);
-    });
-
-    document.getElementById("btnBackLogin")?.addEventListener("click", () => {
-      const c = document.getElementById("goSignup");
-      if (c) c.checked = false;
-      document.getElementById("authLoginBox").style.display = "grid";
-      document.getElementById("authSignupBox").style.display = "none";
-      setAuthMsg("", 1);
-      setAuthMsg("", 2);
-    });
-  }
+  if (loginBox) loginBox.style.display = "grid";
 
   // Login
 
   // TR uyumlu normalize: İ/i/ı/I sorunlarını azaltır + boşlukları temizler
   function normUser(s) {
-    return (s || "")
-      .trim()
-      .toUpperCase()
-      .replaceAll("İ", "I")
-      .replaceAll("ı", "I");
+    return normalizeAuthUsername(s);
   }
 
   document.getElementById("btnDoLogin")?.addEventListener("click", async () => {
@@ -395,7 +408,24 @@ function initAuthUI() {
         return;
       }
 
-      // 3) Google’dan kullanıcıları çek
+      // 3) Kısa kullanıcı adını Firebase Authentication hesabına bağla
+      const authAccount = getFirebaseAuthAccount(u);
+      if (!authAccount) {
+        setAuthMsg("Bu kullanıcı Firebase Authentication'da tanımlı değil.", 1);
+        return;
+      }
+
+      let authUser = null;
+      try {
+        authUser = await signInFirebaseAccount(authAccount, p);
+      } catch (e) {
+        console.warn("Firebase Authentication giriş hatası:", e);
+        setAuthMsg(firebaseAuthErrorMessage(e), 1);
+        nudgeAdminResetLink();
+        return;
+      }
+
+      // 4) Güvenli oturum açıldıktan sonra kullanıcı profilini çek
       const ok = await syncUsersFromSheet({ silent: true }).catch(() => false);
       if (!ok) {
         setAuthMsg(
@@ -405,16 +435,16 @@ function initAuthUI() {
         return;
       }
 
-      // 4) Cache’ten oku ve kullanıcıyı bul
+      // 5) Cache’ten oku ve kullanıcıyı bul
       const users = loadUsers() || [];
-      const found = users.find((x) => normUser(x.username) === u);
+      const found = findDatabaseUserForAuthAccount(users, authAccount);
 
       if (!found) {
         setAuthMsg("Bu kullanıcı tanımlı değil.", 1);
         return;
       }
 
-      // 5) status kontrol (TEK YER)
+      // 6) status kontrol (TEK YER)
       const st = String(found.status || "pending"); // active | passive | pending
       if (st !== "active") {
         const msg =
@@ -433,21 +463,16 @@ function initAuthUI() {
         return;
       }
 
-      // 6) şifre kontrol
-      if (String(found.pass || "") !== String(p)) {
-        setAuthMsg("Şifre hatalı.", 1);
-        nudgeAdminResetLink();
-
-        return;
-      }
-
       // ✅ BAŞARI NOKTASI (loginOk burada TRUE olmalı)
       loginOk = true;
 
       currentUser = {
-        username: found.username,
+        username: authAccount.username,
         role: found.role,
         status: "active",
+        uid: authUser.uid,
+        email: authAccount.email,
+        displayName: authAccount.displayName,
       };
       setSession(currentUser);
       updateUserChip();
@@ -489,6 +514,7 @@ function initAuthUI() {
       clearTimeout(loadingDelay);
 
       if (!loginOk) {
+        signOutFirebaseAccount();
         // başarısızsa butonu normale döndür
         setBtnLoading(false, "Giriş Yap");
       } else {
@@ -506,54 +532,6 @@ function initAuthUI() {
         document.getElementById("btnDoLogin")?.click();
       }
     });
-  });
-
-  // Signup (herkes user)
-  document.getElementById("btnDoSignup")?.addEventListener("click", () => {
-    const u = (document.getElementById("signUser")?.value || "").trim();
-    const p1 = (document.getElementById("signPass")?.value || "").trim();
-    const p2 = (document.getElementById("signPass2")?.value || "").trim();
-
-    if (!u || !p1 || !p2) {
-      setAuthMsg("Tüm alanları doldur.", 2);
-      return;
-    }
-    if (p1 !== p2) {
-      setAuthMsg("Şifreler aynı değil.", 2);
-      return;
-    }
-    if (u.length < 3) {
-      setAuthMsg("Kullanıcı adı en az 3 karakter olsun.", 2);
-      return;
-    }
-
-    const users = loadUsers();
-    const exists = users.some(
-      (x) => x.username.toLowerCase() === u.toLowerCase(),
-    );
-    if (exists) {
-      setAuthMsg("Bu kullanıcı adı alınmış.", 2);
-      return;
-    }
-
-    const newUser = {
-      id: Date.now(),
-      username: u,
-      pass: p1,
-      role: "user", // 🔒 herkes user
-      status: "pending", // ⏳ herkes onay bekler
-      createdAt: Date.now(),
-    };
-
-    users.push(newUser);
-    saveUsers(users);
-
-    // ✅ Google Sheet'e de yaz
-    addUserToSheet(newUser);
-
-    saveUsers(users);
-
-    setAuthMsg("Üyelik alındı ✅ (Admin onayı bekliyor)", 2);
   });
 
   updateUserChip();
@@ -870,56 +848,14 @@ document.getElementById("usersTbody")?.addEventListener("click", (e) => {
   // --- Şifre değiştir (username'e tıklayınca) ---
   if (act === "pw") {
     uiOpen({
-      title: "Şifre Değiştir",
+      title: "Firebase Şifre Yönetimi",
       subtitle: `Kullanıcı: ${username}`,
-      body: `
-        <div class="field" style="margin-top:6px;">
-            <label>Yeni Şifre</label>
-            <input id="adminPwNew" type="password" placeholder="Yeni şifre">
-        </div>
-        <label style="display:flex;align-items:center;gap:8px;margin-top:10px;font-size:12px;color:rgba(156,163,175,.95);">
-            <input id="adminPwShow" type="checkbox"> Şifreyi göster
-        </label>
-        <div class="hint" style="margin-top:8px;">Not: Eski şifre gösterilmez, admin yeni şifre atar.</div>
-        `,
-      okText: "Kaydet",
-      cancelText: "Vazgeç",
-      onOk: () => {
-        const newPass = (
-          document.getElementById("adminPwNew")?.value || ""
-        ).trim();
-        if (!newPass) {
-          showToast?.("Şifre boş olamaz", "error");
-          return;
-        }
-
-        const users2 = loadUsers();
-        const uu = users2.find((x) => x.username === username);
-        if (!uu) {
-          showToast?.("Kullanıcı bulunamadı", "error");
-          return;
-        }
-
-        uu.pass = newPass; // yeni şifre set
-        saveUsers(users2);
-        setUserPasswordOnSheet(username, newPass)
-          .then(() => syncUsersFromSheet({ silent: true }))
-          .catch(console.warn);
-
-        showToast?.("Şifre güncellendi ✅", "success");
-        renderUsersTable();
-      },
+      body:
+        "Güvenlik nedeniyle şifreler artık Realtime Database'de değiştirilmez. " +
+        "Şifre yönetimi daha sonra Firebase Authentication'a güvenli şekilde bağlanacak.",
+      okText: "Tamam",
+      showCancel: false,
     });
-
-    // show/hide
-    setTimeout(() => {
-      document
-        .getElementById("adminPwShow")
-        ?.addEventListener("change", (ev) => {
-          const inp = document.getElementById("adminPwNew");
-          if (inp) inp.type = ev.target.checked ? "text" : "password";
-        });
-    }, 0);
 
     return;
   }
@@ -1016,25 +952,44 @@ async function bootUsers() {
   setAppLocked(true);
 
   if (!s?.username) {
+    await signOutFirebaseAccount();
     currentUser = null;
     openAuth();
     return;
   }
 
   try {
-    // 1) Kullanıcıyı doğrula
+    // 1) Tarayıcıdaki Firebase Authentication oturumunu doğrula
+    const authAccount = getFirebaseAuthAccount(s.username);
+    const authUser = await waitForFirebaseAuthState();
+    if (
+      !authAccount ||
+      !authUser ||
+      String(authUser.uid) !== String(authAccount.uid)
+    ) {
+      clearSession?.();
+      await signOutFirebaseAccount();
+      currentUser = null;
+      openAuth();
+      setAuthMsg("Güvenli oturum için tekrar giriş yap.");
+      return;
+    }
+
+    // 2) Kullanıcı profilini doğrula
     const okUsers = await syncUsersFromSheet({ silent: true });
     if (!okUsers) {
       clearSession?.();
+      await signOutFirebaseAccount();
       currentUser = null;
       openAuth();
       setAuthMsg("Kullanıcı bilgileri alınamadı. Tekrar giriş yap.");
       return;
     }
 
-    const u = (loadUsers() || []).find((x) => x.username === s.username);
+    const u = findDatabaseUserForAuthAccount(loadUsers(), authAccount);
     if (!u || (u.status || "pending") !== "active") {
       clearSession?.();
+      await signOutFirebaseAccount();
       currentUser = null;
       openAuth();
       setAuthMsg("Hesabın aktif değil veya bulunamadı");
@@ -1042,27 +997,30 @@ async function bootUsers() {
     }
 
     currentUser = {
-      username: u.username,
+      username: authAccount.username,
       role: u.role,
       status: u.status,
+      uid: authUser.uid,
+      email: authAccount.email,
+      displayName: authAccount.displayName,
     };
 
     setSession(currentUser);
     updateUserChip();
     applyPermissions?.();
 
-    // 2) İlk güncel verileri sırayla çek
+    // 3) İlk güncel verileri sırayla çek
     await syncSettingsFromSheet?.({ silent: true });
     await syncOrdersFromSheet?.({ silent: true });
     await syncPaymentsFromSheet?.({ silent: true });
     refreshPaidStateFromPaymentsOnly?.();
 
-    // 3) Canlı senkronu başlat
+    // 4) Canlı senkronu başlat
     if (typeof startRealtimeSync === "function") {
       startRealtimeSync();
     }
 
-    // 4) İlk render artık güncel veriyle yapılsın
+    // 5) İlk render artık güncel veriyle yapılsın
     renderSettings?.();
     renderOrders?.();
     renderSummary?.();
@@ -1070,12 +1028,13 @@ async function bootUsers() {
     renderProfile?.();
     if (typeof renderDebtTable === "function") renderDebtTable();
 
-    // 5) Ekranı aç
+    // 6) Ekranı aç
     setAppLocked(false);
     closeAuth?.();
   } catch (e) {
     console.warn("bootUsers error:", e);
     clearSession?.();
+    await signOutFirebaseAccount();
     currentUser = null;
     openAuth();
     setAuthMsg("Açılışta güncel veriler alınamadı. Tekrar giriş yap.");
@@ -1926,7 +1885,6 @@ function exportExcelAllData() {
   const rawUsersRows = (loadUsers() || []).map((u, index) => ({
     id: Number(u.id || index + 1),
     "username ": String(u.username || ""),
-    "password ": String(u.pass ?? u.password ?? ""),
     "role ": String(u.role || "user"),
     "status ": String(u.status || "pending"),
     createdAt: u.createdAt || "",
@@ -2141,9 +2099,6 @@ function parseWorkbookUsers(sheetRows) {
           row.kullaniciAdi ||
           "",
       ).trim(),
-      pass: String(
-        row.pass ?? row.password ?? row["password "] ?? row.sifre ?? "",
-      ),
       role: String(row.role || row["role "] || "user"),
       status: String(row.status || row["status "] || "active"),
       createdAt: row.createdAt || new Date().toISOString(),
@@ -2973,7 +2928,7 @@ async function gsPost(payload) {
   }
 }
 
-async function setSettingsOnSheet(s) {
+async function setSettingsOnSheet(s, priceChanges = []) {
   const payload = {
     action: "setSettings",
     priceDamacana: Number(s.priceDamacana || 0),
@@ -2981,6 +2936,7 @@ async function setSettingsOnSheet(s) {
     firmaAdi: String(s.firmaAdi || "").trim(),
     whatsapp: String(s.whatsapp || "").trim(),
     actor: currentUser?.username || "",
+    priceChanges: Array.isArray(priceChanges) ? priceChanges : [],
   };
 
   const res = await gsPost(payload);
@@ -3033,7 +2989,6 @@ async function addUserToSheet(u) {
     const res = await gsPost({
       action: "addUser",
       username: String(u.username || ""),
-      password: String(u.pass || ""), // sheet başlığın "password" ise bu doğru
       role: String(u.role || "user"),
       status: String(u.status || "pending"),
       createdAt: Number(u.createdAt || Date.now()),
@@ -3075,6 +3030,8 @@ function normalizeGsOrderToLocal(row) {
         : String(row.tarih) + "T00:00:00.000Z"
       : new Date().toISOString(),
     createdBy: row.createdBy || "",
+    createdByUsername: row.createdByUsername || "",
+    createdByUid: row.createdByUid || "",
     createdAt: row.createdAt || "",
     updatedAt: row.updatedAt || "",
     deletedAt,
@@ -3178,12 +3135,14 @@ var __usersCache = [];
 
 // Kullanıcı satırını normalize et (Sheet objesi -> app objesi)
 function normalizeGsUserToLocal(u) {
+  const authAccount = getFirebaseAuthAccount(u.username);
   return {
     id: Number(u.id || Date.now()),
     username: String(u.username || "").trim(),
-    pass: String(u.pass ?? u.password ?? u.sifre ?? ""),
     role: String(u.role || "user"),
     status: String(u.status || "pending"), // active | passive | pending
+    authUid: String(authAccount?.uid || u.authUid || ""),
+    displayName: String(authAccount?.displayName || u.displayName || ""),
     createdAt: u.createdAt || Date.now(),
   };
 }
@@ -3234,7 +3193,15 @@ function loadUsers() {
 
 // ✅ saveUsers: localStorage yazma yok. Cache güncelle + Google’a tam liste bas (fire&forget)
 function saveUsers(list) {
-  __usersCache = Array.isArray(list) ? list : [];
+  __usersCache = (Array.isArray(list) ? list : []).map((u) => ({
+    id: u.id,
+    username: String(u.username || "").trim(),
+    role: String(u.role || "user"),
+    status: String(u.status || "pending"),
+    authUid: String(u.authUid || ""),
+    displayName: String(u.displayName || ""),
+    createdAt: u.createdAt || Date.now(),
+  }));
 
   // fire & forget: UI donmasın
   gsPost({ action: "setUsers", users: __usersCache })
@@ -3245,12 +3212,9 @@ function saveUsers(list) {
     });
 }
 
-// Tekil işlemler: status / pass
+// Tekil kullanıcı durumu işlemi
 async function setUserStatusOnSheet(username, status) {
   return await gsPost({ action: "setUserStatus", username, status });
-}
-async function setUserPasswordOnSheet(username, pass) {
-  return await gsPost({ action: "setUserPassword", username, pass });
 }
 
 async function pushOrderToSheet(localOrder) {
@@ -3273,7 +3237,9 @@ async function pushOrderToSheet(localOrder) {
       Number(localOrder.paidQty || 0) >= Number(localOrder.qty || 0)
         ? "TAMAMLANDI"
         : "BEKLİYOR",
-    createdBy: currentUser?.username || "unknown",
+    createdBy: getCurrentActorName(),
+    createdByUsername: getCurrentActorUsername(),
+    createdByUid: getCurrentActorUid(),
   });
 }
 // ✅ Google Sheets: Sipariş Güncelle (ID'ye göre satırı günceller)
@@ -3296,7 +3262,12 @@ async function updateOrderOnSheet(localOrder) {
       Number(localOrder.paidQty || 0) >= Number(localOrder.qty || 0)
         ? "TAMAMLANDI"
         : "BEKLİYOR",
-    updatedBy: currentUser?.username || "unknown",
+    createdBy: String(localOrder.createdBy || ""),
+    createdByUsername: String(localOrder.createdByUsername || ""),
+    createdByUid: String(localOrder.createdByUid || ""),
+    updatedBy: getCurrentActorName(),
+    updatedByUsername: getCurrentActorUsername(),
+    updatedByUid: getCurrentActorUid(),
   });
 }
 
@@ -3331,7 +3302,9 @@ async function applyPaymentOnSheet(p) {
     tutarGirilen: Number(p.amount || 0),
     not: String(p.note || ""),
     invoiceRequestId: p.invoiceRequestId || "",
-    createdBy: currentUser?.username || "unknown",
+    createdBy: getCurrentActorName(),
+    createdByUsername: getCurrentActorUsername(),
+    createdByUid: getCurrentActorUid(),
   });
 }
 
@@ -3476,7 +3449,8 @@ function normalizeWhatsapp(raw) {
 document
   .getElementById("btnSaveSettings")
   ?.addEventListener("click", async () => {
-    settings = {
+    const previousSettings = { ...settings };
+    const nextSettings = {
       priceDamacana: Number(
         document.getElementById("inpPriceDamacana")?.value || 0,
       ),
@@ -3489,17 +3463,100 @@ document
       ).trim(),
     };
 
-    saveSettings(settings);
-
-    if (isAdminActive?.()) {
-      try {
-        await setSettingsOnSheet(settings); // ✅ TEK GÖNDERİM
-      } catch (e) {
-        console.warn(e);
-        showToast("Firebase'e yazılamadı ❌", "error");
-      }
+    const priceChanges = buildPriceChanges(previousSettings, nextSettings);
+    if (priceChanges.length > 0) {
+      openPriceChangeModal(nextSettings, priceChanges);
+      return;
     }
 
+    await persistSettingsAndHistory(nextSettings, []);
+  });
+
+let priceHistory = [];
+let pendingPriceSettings = null;
+let pendingPriceChanges = [];
+
+function buildPriceChanges(previous, next) {
+  const changes = [];
+  const products = [
+    {
+      key: "priceDamacana",
+      product: "damacana",
+      label: "Damacana",
+    },
+  ];
+
+  products.forEach(({ key, product, label }) => {
+    const oldPrice = Number(previous?.[key] || 0);
+    const newPrice = Number(next?.[key] || 0);
+    if (oldPrice === newPrice) return;
+    changes.push({ product, label, oldPrice, newPrice });
+  });
+
+  return changes;
+}
+
+function todayYmdLocal() {
+  const d = new Date();
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, "0");
+  const dd = String(d.getDate()).padStart(2, "0");
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function openPriceChangeModal(nextSettings, changes) {
+  const modalEl = document.getElementById("priceChangeModal");
+  const previewEl = document.getElementById("priceChangePreview");
+  const dateEl = document.getElementById("priceChangeEffectiveDate");
+  if (!modalEl || !previewEl || !dateEl) return;
+
+  pendingPriceSettings = { ...nextSettings };
+  pendingPriceChanges = changes.map((item) => ({ ...item }));
+  dateEl.value = todayYmdLocal();
+  dateEl.max = todayYmdLocal();
+
+  previewEl.innerHTML = pendingPriceChanges
+    .map(
+      (item) => `
+        <div class="price-change-preview-row">
+          <span>${item.label}</span>
+          <div>
+            <strong>${formatMoneyTR(item.oldPrice)} ₺</strong>
+            <b>→</b>
+            <strong class="new-price">${formatMoneyTR(item.newPrice)} ₺</strong>
+          </div>
+        </div>
+      `,
+    )
+    .join("");
+
+  modalEl.classList.remove("hidden");
+  modalEl.setAttribute("aria-hidden", "false");
+}
+
+function closePriceChangeModal() {
+  const modalEl = document.getElementById("priceChangeModal");
+  if (!modalEl) return;
+  modalEl.classList.add("hidden");
+  modalEl.setAttribute("aria-hidden", "true");
+  pendingPriceSettings = null;
+  pendingPriceChanges = [];
+}
+
+async function persistSettingsAndHistory(nextSettings, changes) {
+  const saveButton = document.getElementById("btnSaveSettings");
+  const confirmButton = document.getElementById("confirmPriceChange");
+  if (saveButton) saveButton.disabled = true;
+  if (confirmButton) confirmButton.disabled = true;
+
+  try {
+    if (isAdminActive?.()) {
+      await setSettingsOnSheet(nextSettings, changes);
+    }
+
+    settings = { ...nextSettings };
+    saveSettings(settings);
+    renderSettings?.();
     showToast("Ayarlar kaydedildi ✅", "success");
 
     const info = document.getElementById("settingsInfo");
@@ -3510,208 +3567,255 @@ document
         if (el) el.textContent = "";
       }, 1500);
     }
-  });
-
-/* ================== AYNI GÜN 2. SİPARİŞ KONTROLÜ ================== */
-function localDateKey(date = new Date()) {
-  const d = date instanceof Date ? date : new Date(date);
-  if (Number.isNaN(d.getTime())) return "";
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const dd = String(d.getDate()).padStart(2, "0");
-  return `${yyyy}-${mm}-${dd}`;
-}
-
-function orderDateKey(order = {}) {
-  const raw = String(order.date || "").trim();
-  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
-  return localDateKey(raw);
-}
-
-// Tüm cihazların ortak okuduğu tek günlük yetki kaydı.
-// appSettings altında tutulduğu için mevcut Firebase izin yapısıyla uyumludur.
-function secondOrderControlRef() {
-  return fbRef("appSettings/secondOrderPermission");
-}
-
-var secondOrderPermissionListenerRef = null;
-var secondOrderPermissionListener = null;
-
-function normalizeSecondOrderPermission(value, dateKey = localDateKey()) {
-  const state = value && typeof value === "object" ? value : {};
-  return {
-    date: String(state.date || ""),
-    enabled:
-      String(state.date || "") === dateKey &&
-      (state.enabled === true || state.secondOrderPermission === true),
-  };
-}
-
-function paintSecondOrderPermissionCard(value = {}) {
-  const statusEl = document.getElementById("secondOrderPermissionStatus");
-  const button = document.getElementById("btnGrantSecondOrder");
-  const state = normalizeSecondOrderPermission(value);
-
-  if (statusEl) statusEl.textContent = state.enabled ? "🟢 Açık" : "🔒 Kapalı";
-  if (button) {
-    button.disabled = false;
-    button.textContent = state.enabled
-      ? "Bugün İçin Yetkiyi Kilitle"
-      : "Bugün İçin Yetki Ver";
-  }
-}
-
-function stopSecondOrderPermissionListener() {
-  if (secondOrderPermissionListenerRef && secondOrderPermissionListener) {
-    secondOrderPermissionListenerRef.off("value", secondOrderPermissionListener);
-  }
-  secondOrderPermissionListenerRef = null;
-  secondOrderPermissionListener = null;
-}
-
-async function countExistingFirebaseOrdersForDate(dateKey) {
-  const snapshot = await fbRef("orders").get();
-  const value = snapshot.exists() ? snapshot.val() || {} : {};
-  return Object.values(value).filter((order) => {
-    if (!order || order.isActive === false || order.deletedAt) return false;
-    return orderDateKey(order) === dateKey;
-  }).length;
-}
-
-async function reconcileSecondOrderControlForDate(dateKey) {
-  const actualOrderCount = await countExistingFirebaseOrdersForDate(dateKey);
-  const ref = secondOrderControlRef();
-
-  await ref.transaction(
-    (current) => {
-      const state = normalizeSecondOrderPermission(current, dateKey);
-
-      // Gün değiştiyse veya gün içindeki bütün siparişler silindiyse yetki kapanır.
-      if (state.date !== dateKey || actualOrderCount === 0) {
-        return { date: dateKey, enabled: false };
-      }
-
-      return { date: dateKey, enabled: state.enabled };
-    },
-    undefined,
-    false,
-  );
-
-  return actualOrderCount;
-}
-
-async function syncSecondOrderPermissionCard() {
-  stopSecondOrderPermissionListener();
-  if (!isAdminActive()) return;
-
-  try {
-    const todayKey = localDateKey();
-    await reconcileSecondOrderControlForDate(todayKey);
-    const ref = secondOrderControlRef();
-    const listener = (snapshot) => {
-      paintSecondOrderPermissionCard(snapshot.exists() ? snapshot.val() : {});
-    };
-    secondOrderPermissionListenerRef = ref;
-    secondOrderPermissionListener = listener;
-    ref.on("value", listener, () => paintSecondOrderPermissionCard({}));
-  } catch (error) {
-    console.warn("2. sipariş yetkisi durumu okunamadı:", error);
-    paintSecondOrderPermissionCard({});
-  }
-}
-
-async function grantSecondOrderPermissionForToday() {
-  if (!isAdminActive()) return;
-
-  const button = document.getElementById("btnGrantSecondOrder");
-  if (button) button.disabled = true;
-
-  try {
-    const todayKey = localDateKey();
-    const existingCount = await reconcileSecondOrderControlForDate(todayKey);
-    const ref = secondOrderControlRef();
-
-    if (existingCount < 1) {
-      await ref.set({ date: todayKey, enabled: false });
-      showToast("Bugün henüz sipariş olmadığı için yetki açılamaz.", "info");
-      return;
-    }
-
-    let opened = false;
-    await ref.transaction(
-      (current) => {
-        const state = normalizeSecondOrderPermission(current, todayKey);
-        opened = !state.enabled;
-        return { date: todayKey, enabled: opened };
-      },
-      undefined,
-      false,
-    );
-
-    showToast(
-      opened
-        ? "Bugün için 2. sipariş yetkisi açıldı ✅"
-        : "Bugün için 2. sipariş yetkisi kilitlendi 🔒",
-      opened ? "success" : "info",
-    );
-  } catch (error) {
-    console.warn("2. sipariş yetkisi değiştirilemedi:", error);
-    showToast("Yetki değiştirilemedi. İnternet bağlantısını kontrol edin.", "error");
+    return true;
+  } catch (e) {
+    console.warn(e);
+    showToast("Firebase'e yazılamadı ❌", "error");
+    return false;
   } finally {
-    if (button) button.disabled = false;
+    if (saveButton) saveButton.disabled = false;
+    if (confirmButton) confirmButton.disabled = false;
   }
 }
 
 document
-  .getElementById("btnGrantSecondOrder")
-  ?.addEventListener("click", grantSecondOrderPermissionForToday);
+  .getElementById("confirmPriceChange")
+  ?.addEventListener("click", async () => {
+    if (!pendingPriceSettings || pendingPriceChanges.length === 0) return;
 
-document.addEventListener("DOMContentLoaded", syncSecondOrderPermissionCard);
-
-async function reserveOrderSlotForDate(dateKey) {
-  const existingCount = await countExistingFirebaseOrdersForDate(dateKey);
-  const ref = secondOrderControlRef();
-  let resultReason = "blocked";
-
-  const result = await ref.transaction(
-    (current) => {
-      const state = normalizeSecondOrderPermission(current, dateKey);
-
-      // Günün ilk siparişi için yetki gerekmez; açık kalmış yetki de kapatılır.
-      if (existingCount === 0) {
-        resultReason = "first";
-        return { date: dateKey, enabled: false };
-      }
-
-      // Gün içinde sipariş varsa yalnızca Firebase'deki açık yetki kullanılabilir.
-      if (state.enabled === true) {
-        resultReason = "permission";
-        return { date: dateKey, enabled: false };
-      }
-
-      resultReason = "blocked";
+    const effectiveDate =
+      document.getElementById("priceChangeEffectiveDate")?.value ||
+      todayYmdLocal();
+    if (effectiveDate > todayYmdLocal()) {
+      showToast("Geçerlilik tarihi bugünden ileri olamaz.", "error");
       return;
-    },
-    undefined,
-    false,
-  );
-
-  return {
-    allowed: result.committed === true,
-    usedPermission: result.committed === true && resultReason === "permission",
-  };
-}
-
-function showDuplicateOrderWarning() {
-  uiOpen({
-    title: "Sipariş Oluşturulamadı",
-    subtitle: "",
-    body:
-      "Bugün için zaten su siparişi oluşturulmuştur.<br><br>İkinci sipariş oluşturabilmek için yöneticinizden yetki alınız.",
-    okText: "Tamam",
-    showCancel: false,
+    }
+    const changes = pendingPriceChanges.map((item) => ({
+      ...item,
+      effectiveDate,
+    }));
+    const nextSettings = { ...pendingPriceSettings };
+    const saved = await persistSettingsAndHistory(nextSettings, changes);
+    if (saved) closePriceChangeModal();
   });
+
+document
+  .getElementById("cancelPriceChange")
+  ?.addEventListener("click", closePriceChangeModal);
+document
+  .getElementById("closePriceChangeBg")
+  ?.addEventListener("click", closePriceChangeModal);
+document
+  .getElementById("closePriceChangeX")
+  ?.addEventListener("click", closePriceChangeModal);
+
+function escapePriceHistoryHtml(value) {
+  return String(value ?? "")
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#039;");
 }
+
+function priceHistoryDateText(item) {
+  const effectiveDate = String(item?.effectiveDate || "").slice(0, 10);
+  if (effectiveDate) {
+    const parts = effectiveDate.split("-");
+    if (parts.length === 3) return `${parts[2]}.${parts[1]}.${parts[0]}`;
+  }
+  return formatDateShortTR(item?.changedAt || "");
+}
+
+function renderPriceHistory() {
+  const host = document.getElementById("priceHistoryHost");
+  const count = document.getElementById("priceHistoryCount");
+  if (!host) return;
+
+  const list = (priceHistory || [])
+    .filter((item) => item.product !== "pet05")
+    .slice()
+    .sort(
+      (a, b) =>
+        new Date(b.effectiveDate || b.changedAt || 0) -
+          new Date(a.effectiveDate || a.changedAt || 0) ||
+        new Date(b.changedAt || 0) - new Date(a.changedAt || 0),
+    );
+
+  if (count) count.textContent = `${list.length} kayıt`;
+  if (list.length === 0) {
+    host.innerHTML = `
+      <div class="price-history-empty">
+        Henüz fiyat değişikliği kaydı yok.
+      </div>
+    `;
+    return;
+  }
+
+  host.innerHTML = list
+    .map((item) => {
+      const actor = escapePriceHistoryHtml(item.changedBy || "Admin");
+      const itemId = escapePriceHistoryHtml(item.id || "");
+      const isManual = item.entryType === "manual-price";
+      const priceMarkup = isManual
+        ? `<strong>${formatMoneyTR(item.newPrice)} ₺</strong>`
+        : `
+            <span>${formatMoneyTR(item.oldPrice)} ₺</span>
+            <b>→</b>
+            <strong>${formatMoneyTR(item.newPrice)} ₺</strong>
+          `;
+      return `
+        <div class="price-history-item">
+          <div class="price-history-item-top">
+            <strong>Damacana</strong>
+            <div class="price-history-item-actions">
+              <span>${priceHistoryDateText(item)}</span>
+              <button
+                class="price-history-delete"
+                type="button"
+                data-price-history-delete="${itemId}"
+                aria-label="Fiyat geçmişi kaydını sil"
+                title="Kaydı sil"
+              >🗑️</button>
+            </div>
+          </div>
+          <div class="price-history-prices">
+            ${priceMarkup}
+          </div>
+          <div class="price-history-actor">
+            ${isManual ? "Manuel kayıt" : `${actor} tarafından değiştirildi`}
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+function openManualPriceHistoryModal() {
+  const modalEl = document.getElementById("manualPriceHistoryModal");
+  const dateEl = document.getElementById("manualPriceHistoryDate");
+  const priceEl = document.getElementById("manualPriceHistoryValue");
+  if (!modalEl || !dateEl || !priceEl) return;
+
+  dateEl.value = "";
+  priceEl.value = "";
+  modalEl.classList.remove("hidden");
+  modalEl.setAttribute("aria-hidden", "false");
+}
+
+function closeManualPriceHistoryModal() {
+  const modalEl = document.getElementById("manualPriceHistoryModal");
+  if (!modalEl) return;
+  modalEl.classList.add("hidden");
+  modalEl.setAttribute("aria-hidden", "true");
+}
+
+async function saveManualPriceHistory() {
+  const dateEl = document.getElementById("manualPriceHistoryDate");
+  const priceEl = document.getElementById("manualPriceHistoryValue");
+  const saveBtn = document.getElementById("saveManualPriceHistory");
+  const effectiveDate = String(dateEl?.value || "").slice(0, 10);
+  const price = Number(priceEl?.value || 0);
+
+  if (!effectiveDate) {
+    showToast("Lütfen başlangıç tarihini seç.", "error");
+    dateEl?.focus();
+    return;
+  }
+  if (!(price > 0)) {
+    showToast("Lütfen geçerli bir Damacana fiyatı gir.", "error");
+    priceEl?.focus();
+    return;
+  }
+
+  const duplicate = (priceHistory || []).some(
+    (item) =>
+      item.product !== "pet05" &&
+      String(item.effectiveDate || "").slice(0, 10) === effectiveDate &&
+      Number(item.newPrice || 0) === price,
+  );
+  if (duplicate) {
+    showToast("Bu tarih ve fiyat zaten geçmişte kayıtlı.", "error");
+    return;
+  }
+
+  if (saveBtn) saveBtn.disabled = true;
+  try {
+    const historyRef = fbRef("priceHistory").push();
+    const historyKey = historyRef.key;
+    if (!historyKey) throw new Error("Fiyat geçmişi anahtarı oluşturulamadı.");
+
+    await historyRef.set({
+      id: historyKey,
+      entryType: "manual-price",
+      product: "damacana",
+      newPrice: price,
+      effectiveDate,
+      changedAt: new Date().toISOString(),
+      changedBy: String(currentUser?.username || "Admin"),
+      source: "manual",
+    });
+
+    closeManualPriceHistoryModal();
+    showToast("Manuel Damacana fiyatı geçmişe eklendi ✅", "success");
+  } catch (e) {
+    console.warn("Manuel fiyat kaydı eklenemedi:", e);
+    showToast("Manuel fiyat kaydı eklenemedi ❌", "error");
+  } finally {
+    if (saveBtn) saveBtn.disabled = false;
+  }
+}
+
+async function deletePriceHistoryItem(id) {
+  const safeId = String(id || "").trim();
+  if (!safeId) return;
+  try {
+    await fbRef(`priceHistory/${safeId}`).remove();
+    showToast("Fiyat geçmişi kaydı silindi ✅", "success");
+  } catch (e) {
+    console.warn("Fiyat geçmişi kaydı silinemedi:", e);
+    showToast("Fiyat geçmişi kaydı silinemedi ❌", "error");
+  }
+}
+
+document
+  .getElementById("btnOpenManualPriceHistory")
+  ?.addEventListener("click", openManualPriceHistoryModal);
+document
+  .getElementById("saveManualPriceHistory")
+  ?.addEventListener("click", saveManualPriceHistory);
+document
+  .getElementById("cancelManualPriceHistory")
+  ?.addEventListener("click", closeManualPriceHistoryModal);
+document
+  .getElementById("closeManualPriceHistoryBg")
+  ?.addEventListener("click", closeManualPriceHistoryModal);
+document
+  .getElementById("closeManualPriceHistoryX")
+  ?.addEventListener("click", closeManualPriceHistoryModal);
+
+document.getElementById("priceHistoryHost")?.addEventListener("click", (e) => {
+  const deleteBtn = e.target.closest("[data-price-history-delete]");
+  if (!deleteBtn) return;
+  const id = String(deleteBtn.dataset.priceHistoryDelete || "");
+  const item = (priceHistory || []).find(
+    (row) => String(row.id || "") === id,
+  );
+  if (!item) return;
+
+  uiConfirm({
+    title: "Fiyat geçmişi silinsin mi?",
+    subtitle: `${priceHistoryDateText(item)} • ${formatMoneyTR(item.newPrice)} ₺`,
+    body:
+      "Yalnızca bu geçmiş kaydı silinecek. Siparişler ve güncel firma fiyatı değişmeyecek.",
+    okText: "Sil",
+    cancelText: "Vazgeç",
+    onOk: () => {
+      uiClose();
+      deletePriceHistoryItem(id);
+    },
+  });
+});
 
 /* ================== YENİ SİPARİŞ MODAL ================== */
 const modal = document.getElementById("orderModal");
@@ -3877,7 +3981,7 @@ function openWhatsApp(phone, message) {
   setTimeout(() => iframe.remove(), 800);
 }
 
-document.getElementById("btnSendWhatsapp")?.addEventListener("click", async () => {
+document.getElementById("btnSendWhatsapp")?.addEventListener("click", () => {
   const info = document.getElementById("orderInfo");
 
   const qtyRaw = document.getElementById("ordQty")?.value;
@@ -3949,26 +4053,6 @@ document.getElementById("btnSendWhatsapp")?.addEventListener("click", async () =
 
   const dateVal = document.getElementById("ordDate")?.value; // YYYY-MM-DD
   const message = `${qty} adet ${productName} alabilir miyiz?`;
-
-  if (editingOrderId == null) {
-    const orderDateKey = dateVal || localDateKey();
-    const submitButton = document.getElementById("btnSendWhatsapp");
-    if (submitButton) submitButton.disabled = true;
-
-    try {
-      const reservation = await reserveOrderSlotForDate(orderDateKey);
-      if (!reservation.allowed) {
-        showDuplicateOrderWarning();
-        return;
-      }
-    } catch (error) {
-      console.warn("Sipariş tarih kontrolü yapılamadı:", error);
-      showToast("Sipariş kontrolü yapılamadı. İnternet bağlantısını kontrol edin.", "error");
-      return;
-    } finally {
-      if (submitButton) submitButton.disabled = false;
-    }
-  }
 
   // ✅ 1) Önce kaydet (düzenleme/yeni) — WhatsApp’a bakmadan
   if (editingOrderId != null) {
@@ -4190,6 +4274,9 @@ function addOrder({ product, qty, unitPrice, date }) {
     unitPrice,
     total: qty * unitPrice,
     date: orderDate.toISOString(),
+    createdBy: getCurrentActorName(),
+    createdByUsername: getCurrentActorUsername(),
+    createdByUid: getCurrentActorUid(),
   };
 
   orders.push(order);
@@ -4424,15 +4511,6 @@ function deleteOrder(id, afterDelete) {
 
       // ✅ Google Sheets tarafında da arşivle
       await archiveOrderOnSheet(id);
-
-      const deletedDateKey = orderDateKey(o);
-      if (deletedDateKey) {
-        try {
-          await reconcileSecondOrderControlForDate(deletedDateKey);
-        } catch (error) {
-          console.warn("Sipariş silme sonrası yetki durumu güncellenemedi:", error);
-        }
-      }
 
       currentPage = 1;
       renderOrders();
@@ -4957,6 +5035,7 @@ function renderBars(yearMonths) {
       const sel = document.getElementById("rptMonthSelect");
       if (sel) sel.value = String(rptMonth);
       renderReports(); // yeniden çiz
+      openMonthReportModal();
     });
   });
 }
@@ -4984,6 +5063,10 @@ function bindReportsUIOnce() {
     rptMode = String(e.target.value || "qty");
     renderReports();
   });
+
+  document
+    .getElementById("btnMonthDetailsToggle")
+    ?.addEventListener("click", openMonthReportModal);
 }
 document
   .getElementById("rptToggleMonthDetail")
@@ -5228,6 +5311,128 @@ function calcMonthByYearQty_(list, monthIndex) {
 
   return map;
 }
+
+/* ================== AYLIK SİPARİŞ DETAY RAPORU ================== */
+const monthReportModal = document.getElementById("monthReportModal");
+const monthReportTitle = document.getElementById("monthReportTitle");
+const monthReportSubtitle = document.getElementById("monthReportSubtitle");
+const monthReportSummary = document.getElementById("monthReportSummary");
+const monthReportList = document.getElementById("monthReportList");
+
+const REPORT_MONTH_NAMES = [
+  "Ocak",
+  "Şubat",
+  "Mart",
+  "Nisan",
+  "Mayıs",
+  "Haziran",
+  "Temmuz",
+  "Ağustos",
+  "Eylül",
+  "Ekim",
+  "Kasım",
+  "Aralık",
+];
+
+function getSelectedMonthReportOrders() {
+  return (orders || [])
+    .filter((o) => !orderDeletedStamp(o))
+    .filter((o) => {
+      const d = new Date(o.date);
+      if (Number.isNaN(d.getTime()) || d.getMonth() !== rptMonth) return false;
+      return rptAllYears || d.getFullYear() === rptYear;
+    })
+    .slice()
+    .sort(
+      (a, b) =>
+        new Date(b.date) - new Date(a.date) ||
+        Number(b.id || 0) - Number(a.id || 0),
+    );
+}
+
+function renderMonthReportModal() {
+  if (
+    !monthReportTitle ||
+    !monthReportSubtitle ||
+    !monthReportSummary ||
+    !monthReportList
+  ) {
+    return;
+  }
+
+  const list = getSelectedMonthReportOrders();
+  const monthName = REPORT_MONTH_NAMES[rptMonth] || "";
+  const yearText = rptAllYears ? "Tüm Yıllar" : String(rptYear);
+  const totalQty = list.reduce((sum, o) => sum + Number(o.qty || 0), 0);
+  const totalAmount = list.reduce((sum, o) => {
+    const qty = Number(o.qty || 0);
+    const unitPrice = Number(o.unitPrice || 0);
+    return sum + qty * unitPrice;
+  }, 0);
+
+  monthReportTitle.textContent = `${monthName} Sipariş Detayı`;
+  monthReportSubtitle.textContent = `${yearText} • ${list.length} sipariş kaydı`;
+  monthReportSummary.innerHTML = `
+    <div class="month-report-stat">
+      <span>Toplam Adet</span>
+      <strong>${Math.round(totalQty)} Adet</strong>
+    </div>
+    <div class="month-report-stat">
+      <span>Toplam Tutar</span>
+      <strong>${formatMoneyTR(totalAmount)} ₺</strong>
+    </div>
+  `;
+
+  if (list.length === 0) {
+    monthReportList.innerHTML = `
+      <div class="month-report-empty">
+        Bu ay için sipariş kaydı bulunmuyor.
+      </div>
+    `;
+    return;
+  }
+
+  monthReportList.innerHTML = list
+    .map((o) => {
+      const qty = Number(o.qty || 0);
+      const unitPrice = Number(o.unitPrice || 0);
+      const rowTotal = qty * unitPrice;
+
+      return `
+        <div class="month-report-row">
+          <div class="month-report-row-date">
+            <strong>${formatDateShortTR(o.date)}</strong>
+            <span>${productLabel(o.product)}</span>
+          </div>
+          <div class="month-report-row-calc">
+            <span>${qty} Adet × ${formatMoneyTR(unitPrice)} ₺</span>
+            <strong>${formatMoneyTR(rowTotal)} ₺</strong>
+          </div>
+        </div>
+      `;
+    })
+    .join("");
+}
+
+function openMonthReportModal() {
+  if (!monthReportModal) return;
+  renderMonthReportModal();
+  monthReportModal.classList.remove("hidden");
+  monthReportModal.setAttribute("aria-hidden", "false");
+}
+
+function closeMonthReportModal() {
+  if (!monthReportModal) return;
+  monthReportModal.classList.add("hidden");
+  monthReportModal.setAttribute("aria-hidden", "true");
+}
+
+document
+  .getElementById("closeMonthReportBg")
+  ?.addEventListener("click", closeMonthReportModal);
+document
+  .getElementById("closeMonthReportX")
+  ?.addEventListener("click", closeMonthReportModal);
 
 /* ================== KALAN BORÇ MODAL ================== */
 const debtModal = document.getElementById("debtModal");
@@ -6572,23 +6777,6 @@ document
     }
   });
 
-// ===== Seçili Ay Özeti Detay Aç / Kapa =====
-(function () {
-  const btn = document.getElementById("btnMonthDetailsToggle");
-  const wrap = document.getElementById("monthDetailsWrap");
-  if (!btn || !wrap) return;
-
-  // default kapalı
-  wrap.classList.add("is-hidden");
-  btn.setAttribute("aria-expanded", "false");
-
-  btn.addEventListener("click", () => {
-    const kapali = wrap.classList.toggle("is-hidden");
-    btn.setAttribute("aria-expanded", String(!kapali));
-    btn.textContent = kapali ? "Detay" : "Detay ▲";
-  });
-})();
-
 document.addEventListener("click", (e) => {
   // drop menüler: butona veya menünün içine tıklanmadıysa kapat
   const clickedInsideDrop = e.target.closest(".drop");
@@ -6742,6 +6930,84 @@ function getFirebaseDbSafe() {
   return window.__suSiparisRealtimeDb;
 }
 
+function getFirebaseAuthSafe() {
+  const app = getFirebaseAppSafe();
+  if (!window.firebase?.auth) {
+    throw new Error("Firebase Authentication script yüklenemedi.");
+  }
+  if (!window.__suSiparisFirebaseAuth) {
+    window.__suSiparisFirebaseAuth = app.auth();
+  }
+  return window.__suSiparisFirebaseAuth;
+}
+
+async function signInFirebaseAccount(account, password) {
+  if (!account?.email || !account?.uid) {
+    throw new Error("Firebase kullanıcı eşleşmesi bulunamadı.");
+  }
+
+  const auth = getFirebaseAuthSafe();
+  await auth.setPersistence(window.firebase.auth.Auth.Persistence.SESSION);
+  const credential = await auth.signInWithEmailAndPassword(
+    account.email,
+    password,
+  );
+  const authUser = credential?.user || auth.currentUser;
+
+  if (!authUser || String(authUser.uid) !== String(account.uid)) {
+    await auth.signOut().catch(() => {});
+    throw new Error("Firebase kullanıcı kimliği eşleşmedi.");
+  }
+
+  return authUser;
+}
+
+function waitForFirebaseAuthState() {
+  const auth = getFirebaseAuthSafe();
+  return new Promise((resolve) => {
+    let off = () => {};
+    off = auth.onAuthStateChanged(
+      (user) => {
+        off();
+        resolve(user || null);
+      },
+      () => {
+        off();
+        resolve(null);
+      },
+    );
+  });
+}
+
+async function signOutFirebaseAccount() {
+  try {
+    await getFirebaseAuthSafe().signOut();
+  } catch (e) {
+    console.warn("Firebase oturumu kapatılamadı:", e);
+  }
+}
+
+function firebaseAuthErrorMessage(error) {
+  const code = String(error?.code || "");
+  if (
+    code.includes("invalid-credential") ||
+    code.includes("wrong-password") ||
+    code.includes("user-not-found")
+  ) {
+    return "Kullanıcı adı veya şifre hatalı.";
+  }
+  if (code.includes("too-many-requests")) {
+    return "Çok fazla başarısız deneme yapıldı. Bir süre sonra tekrar dene.";
+  }
+  if (code.includes("network-request-failed")) {
+    return "İnternet bağlantısı kurulamadı.";
+  }
+  if (code.includes("user-disabled")) {
+    return "Bu Firebase hesabı devre dışı bırakılmış.";
+  }
+  return "Güvenli Firebase oturumu açılamadı.";
+}
+
 function fbRef(path = "") {
   const db = getFirebaseDbSafe();
   return path ? db.ref(path) : db.ref();
@@ -6789,6 +7055,8 @@ function orderDocToSheetRow(data = {}) {
         ? "TAMAMLANDI"
         : "BEKLİYOR",
     createdBy: String(data.createdBy || ""),
+    createdByUsername: String(data.createdByUsername || ""),
+    createdByUid: String(data.createdByUid || ""),
     createdAt: data.createdAt || "",
     deletedAt: data.deletedAt || "",
     updatedAt: data.updatedAt || "",
@@ -6850,7 +7118,6 @@ async function firebaseSetUsers(users = []) {
     nextMap[id] = {
       id: Number(u.id || index + 1),
       username: String(u.username || "").trim(),
-      pass: String(u.pass ?? u.password ?? ""),
       role: String(u.role || "user"),
       status: String(u.status || "pending"),
       createdAt: u.createdAt || new Date().toISOString(),
@@ -6902,14 +7169,34 @@ async function gsPost(payload) {
     }
 
     case "setSettings": {
-      await fbSettingsRef().update({
-        priceDamacana: Number(payload.priceDamacana || 0),
-        pricePet05: Number(payload.pricePet05 || 0),
-        firmaAdi: String(payload.firmaAdi || "").trim(),
-        whatsapp: String(payload.whatsapp || "").trim(),
-        updatedAt: new Date().toISOString(),
-        actor: String(payload.actor || ""),
-      });
+      const changedAt = new Date().toISOString();
+      const actor = String(payload.actor || "");
+      const updates = {
+        "appSettings/priceDamacana": Number(payload.priceDamacana || 0),
+        "appSettings/pricePet05": Number(payload.pricePet05 || 0),
+        "appSettings/firmaAdi": String(payload.firmaAdi || "").trim(),
+        "appSettings/whatsapp": String(payload.whatsapp || "").trim(),
+        "appSettings/updatedAt": changedAt,
+        "appSettings/actor": actor,
+      };
+
+      (Array.isArray(payload.priceChanges) ? payload.priceChanges : []).forEach(
+        (item) => {
+          const historyKey = fbRef("priceHistory").push().key;
+          if (!historyKey) return;
+          updates[`priceHistory/${historyKey}`] = {
+            id: historyKey,
+            product: item.product === "pet05" ? "pet05" : "damacana",
+            oldPrice: Number(item.oldPrice || 0),
+            newPrice: Number(item.newPrice || 0),
+            effectiveDate: String(item.effectiveDate || "").slice(0, 10),
+            changedAt,
+            changedBy: actor,
+          };
+        },
+      );
+
+      await fbRef().update(updates);
       return { ok: true };
     }
 
@@ -6927,7 +7214,6 @@ async function gsPost(payload) {
       await fbRef(`users/${userId}`).set({
         id: Number(payload.id || maxId + 1),
         username: String(payload.username || "").trim(),
-        pass: String(payload.password || payload.pass || ""),
         role: String(payload.role || "user"),
         status: String(payload.status || "pending"),
         createdAt: payload.createdAt || new Date().toISOString(),
@@ -6946,21 +7232,6 @@ async function gsPost(payload) {
       if (!found) return { ok: false, message: "Kullanıcı bulunamadı" };
       await fbRef(`users/${String(found.id)}`).update({
         status: String(payload.status || "pending"),
-        updatedAt: new Date().toISOString(),
-      });
-      return { ok: true };
-    }
-
-    case "setUserPassword": {
-      const users = await firebaseGetUsers();
-      const found = users.find(
-        (u) =>
-          String(u.username || "").toLowerCase() ===
-          String(payload.username || "").toLowerCase(),
-      );
-      if (!found) return { ok: false, message: "Kullanıcı bulunamadı" };
-      await fbRef(`users/${String(found.id)}`).update({
-        pass: String(payload.pass || ""),
         updatedAt: new Date().toISOString(),
       });
       return { ok: true };
@@ -6993,6 +7264,15 @@ async function gsPost(payload) {
         ),
         createdBy: String(
           payload.createdBy || payload.updatedBy || currentUser?.username || "",
+        ),
+        createdByUsername: String(
+          payload.createdByUsername ||
+            payload.updatedByUsername ||
+            currentUser?.username ||
+            "",
+        ),
+        createdByUid: String(
+          payload.createdByUid || payload.updatedByUid || currentUser?.uid || "",
         ),
         createdAt: payload.createdAt || new Date().toISOString(),
         updatedAt: new Date().toISOString(),
@@ -7044,6 +7324,10 @@ async function gsPost(payload) {
         createdBy: String(
           payload.createdBy || payload.actor || currentUser?.username || "",
         ),
+        createdByUsername: String(
+          payload.createdByUsername || currentUser?.username || "",
+        ),
+        createdByUid: String(payload.createdByUid || currentUser?.uid || ""),
         createdAt: payload.createdAt || new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         dagitim: String(payload.dagitim || "[]"),
@@ -7248,6 +7532,13 @@ function __applyRealtimeSettings(raw) {
   if (typeof renderDebtTable === "function") renderDebtTable();
 }
 
+function __applyRealtimePriceHistory(raw) {
+  priceHistory = snapshotToArray(raw).filter(
+    (item) => item && item.newPrice !== undefined,
+  );
+  renderPriceHistory?.();
+}
+
 function __applyRealtimeUsers(raw) {
   const list = snapshotToArray(raw)
     .map(normalizeGsUserToLocal)
@@ -7256,10 +7547,10 @@ function __applyRealtimeUsers(raw) {
 
   __usersCache = list;
 
-  const stillExists = list.find(
-    (u) =>
-      String(u.username || "").toLowerCase() ===
-      String(currentUser?.username || "").toLowerCase(),
+  const currentAuthAccount = getFirebaseAuthAccount(currentUser?.username);
+  const stillExists = findDatabaseUserForAuthAccount(
+    list,
+    currentAuthAccount,
   );
 
   if (currentUser?.username && !stillExists) {
@@ -7271,10 +7562,19 @@ function __applyRealtimeUsers(raw) {
   }
 
   if (stillExists) {
+    const authAccount =
+      currentAuthAccount || getFirebaseAuthAccount(stillExists.username);
+    const authUser = getFirebaseAuthSafe().currentUser;
     currentUser = {
-      username: stillExists.username,
+      username: authAccount?.username || stillExists.username,
       role: stillExists.role,
       status: stillExists.status,
+      uid: authUser?.uid || authAccount?.uid || currentUser?.uid || "",
+      email: authAccount?.email || currentUser?.email || "",
+      displayName:
+        authAccount?.displayName ||
+        currentUser?.displayName ||
+        stillExists.username,
     };
     __origSetSessionRealtimePatch(currentUser);
   }
@@ -7333,6 +7633,10 @@ function __applyRealtimeInvoiceRequests(raw) {
 
 function startRealtimeSync() {
   if (!currentUser?.username) return;
+  const authUser = getFirebaseAuthSafe().currentUser;
+  if (!authUser || String(authUser.uid) !== String(currentUser?.uid || "")) {
+    return;
+  }
   const sessionKey = String(currentUser.username || "").toLowerCase();
   if (__realtimeStartedFor === sessionKey && (__realtimeBindings || []).length)
     return;
@@ -7345,6 +7649,7 @@ function startRealtimeSync() {
   );
 
   __bindRealtimeValue("appSettings", __applyRealtimeSettings);
+  __bindRealtimeValue("priceHistory", __applyRealtimePriceHistory);
   __bindRealtimeValue("users", __applyRealtimeUsers);
   __bindRealtimeValue("orders", __applyRealtimeOrders);
   __bindRealtimeValue("payments", __applyRealtimePayments);
@@ -7368,6 +7673,7 @@ setSession = function (user) {
 const __origClearSessionRealtimePatch = clearSession;
 clearSession = function () {
   stopRealtimeSync();
+  signOutFirebaseAccount();
   return __origClearSessionRealtimePatch();
 };
 

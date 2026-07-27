@@ -624,52 +624,6 @@ header h1 {
   z-index: 0;
 }
 
-/* ===== 2. Sipariş Yetkisi ===== */
-.second-order-card {
-  border-radius: 14px;
-  padding: 9px 10px;
-  border: 1px solid rgba(56, 189, 248, 0.28);
-  background: rgba(15, 23, 42, 0.58);
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.32);
-  display: grid;
-  gap: 7px;
-}
-
-.second-order-title {
-  font-size: 13px;
-  font-weight: 850;
-}
-
-.second-order-status-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  font-size: 12px;
-  color: #cbd5e1;
-}
-
-.second-order-status-row strong {
-  color: #e5e7eb;
-  font-size: 12px;
-}
-
-.second-order-btn {
-  width: 100%;
-  border: 1px solid rgba(56, 189, 248, 0.34);
-  border-radius: 10px;
-  padding: 7px 9px;
-  background: rgba(14, 165, 233, 0.16);
-  color: #e5e7eb;
-  font-size: 12px;
-  font-weight: 800;
-}
-
-.second-order-btn:disabled {
-  opacity: 0.55;
-  cursor: default;
-}
-
 /* ===== Bottom Nav ===== */
 .bottom-nav {
   position: fixed;
@@ -2676,6 +2630,311 @@ textarea {
   transform: scale(0.98);
 }
 
+/* ===================== AYLIK SİPARİŞ DETAY RAPORU ===================== */
+#monthReportModal {
+  z-index: 7200;
+}
+
+.month-report-card {
+  max-height: 82vh;
+  margin-top: 8vh;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.month-report-card .modal-head {
+  flex: 0 0 auto;
+  align-items: flex-start;
+}
+
+.month-report-title {
+  font-size: 16px;
+  font-weight: 900;
+  color: #f8fafc;
+}
+
+.month-report-subtitle {
+  margin-top: 3px;
+  font-size: 11px;
+  color: rgba(148, 163, 184, 0.95);
+}
+
+.month-report-summary {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.month-report-stat {
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.22);
+  border-radius: 14px;
+  background: rgba(14, 116, 144, 0.1);
+  display: grid;
+  gap: 4px;
+}
+
+.month-report-stat span {
+  font-size: 10px;
+  color: rgba(148, 163, 184, 0.95);
+}
+
+.month-report-stat strong {
+  font-size: 14px;
+  color: #f8fafc;
+  white-space: nowrap;
+}
+
+.month-report-list {
+  min-height: 90px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  display: grid;
+  gap: 8px;
+  padding-right: 2px;
+}
+
+.month-report-row {
+  display: grid;
+  grid-template-columns: minmax(92px, 0.8fr) minmax(145px, 1.3fr);
+  align-items: center;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 14px;
+  background: rgba(2, 6, 23, 0.38);
+}
+
+.month-report-row-date,
+.month-report-row-calc {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+
+.month-report-row-date strong,
+.month-report-row-calc strong {
+  color: #f8fafc;
+  font-size: 12px;
+}
+
+.month-report-row-date span,
+.month-report-row-calc span {
+  color: rgba(148, 163, 184, 0.95);
+  font-size: 10px;
+}
+
+.month-report-row-calc {
+  text-align: right;
+}
+
+.month-report-row-calc strong {
+  color: #7dd3fc;
+  font-size: 13px;
+}
+
+.month-report-empty {
+  padding: 24px 12px;
+  text-align: center;
+  border: 1px dashed rgba(148, 163, 184, 0.26);
+  border-radius: 14px;
+  color: rgba(148, 163, 184, 0.95);
+  font-size: 12px;
+}
+
+/* ===================== FİYAT GEÇMİŞİ ===================== */
+.price-history-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: rgba(226, 232, 240, 0.94);
+  font-size: 11px;
+  font-weight: 800;
+}
+
+#priceHistoryCount {
+  color: rgba(125, 211, 252, 0.95);
+  white-space: nowrap;
+}
+
+.price-history-list {
+  display: grid;
+  gap: 8px;
+  max-height: 245px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.price-history-item {
+  padding: 9px 10px;
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  border-radius: 12px;
+  background: rgba(2, 6, 23, 0.34);
+  display: grid;
+  gap: 6px;
+}
+
+.price-history-item-top,
+.price-history-prices {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.price-history-item-top strong {
+  color: #f8fafc;
+  font-size: 12px;
+}
+
+.price-history-item-top span,
+.price-history-actor {
+  color: rgba(148, 163, 184, 0.92);
+  font-size: 9px;
+}
+
+.price-history-prices {
+  justify-content: flex-start;
+  font-size: 12px;
+}
+
+.price-history-prices b {
+  color: rgba(148, 163, 184, 0.75);
+}
+
+.price-history-prices strong {
+  color: #7dd3fc;
+}
+
+.price-history-empty {
+  padding: 16px 10px;
+  border: 1px dashed rgba(148, 163, 184, 0.24);
+  border-radius: 12px;
+  text-align: center;
+  color: rgba(148, 163, 184, 0.92);
+  font-size: 10px;
+}
+
+.price-history-manual-btn {
+  width: 100%;
+  min-height: 38px;
+  color: #7dd3fc;
+  border-color: rgba(56, 189, 248, 0.28);
+  background: rgba(14, 116, 144, 0.1);
+}
+
+.price-history-item-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.price-history-delete {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid rgba(248, 113, 113, 0.24);
+  border-radius: 9px;
+  background: rgba(127, 29, 29, 0.12);
+  color: #fca5a5;
+  cursor: pointer;
+}
+
+.price-history-delete:active {
+  transform: scale(0.96);
+}
+
+#manualPriceHistoryModal {
+  z-index: 7700;
+}
+
+.manual-price-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+#priceChangeModal {
+  z-index: 7600;
+}
+
+.price-change-card {
+  margin-top: 14vh;
+}
+
+.price-change-title {
+  color: #f8fafc;
+  font-size: 15px;
+  font-weight: 900;
+}
+
+.price-change-subtitle {
+  margin-top: 3px;
+  color: rgba(148, 163, 184, 0.92);
+  font-size: 10px;
+}
+
+.price-change-preview {
+  display: grid;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.price-change-preview-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid rgba(56, 189, 248, 0.2);
+  border-radius: 12px;
+  background: rgba(14, 116, 144, 0.09);
+  font-size: 11px;
+}
+
+.price-change-preview-row > span {
+  color: #f8fafc;
+  font-weight: 800;
+}
+
+.price-change-preview-row > div {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+
+.price-change-preview-row b {
+  color: rgba(148, 163, 184, 0.8);
+}
+
+.price-change-preview-row .new-price {
+  color: #7dd3fc;
+}
+
+.price-change-date {
+  margin-top: 4px;
+}
+
+.price-change-actions {
+  display: grid;
+  grid-template-columns: 0.8fr 1.2fr;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.price-change-actions .save-btn,
+.price-change-actions .mini-btn {
+  min-height: 40px;
+}
+
 html {
   -webkit-text-size-adjust: 100%;
 }
@@ -3653,7 +3912,7 @@ body.is-locked::after {
 
 #authModal .ln-tabs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr;
   gap: 10px;
   margin: 10px 0 8px;
   padding: 6px;
@@ -4303,6 +4562,7 @@ body.is-locked::after {
   box-shadow:
     0 18px 42px rgba(0, 0, 0, 0.72),
     inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    
 }
 
 .nav-item,
@@ -4329,6 +4589,7 @@ body.is-locked::after {
     color 0.22s ease,
     background 0.22s ease,
     box-shadow 0.22s ease;
+    
 }
 
 .nav-icon {
@@ -4342,6 +4603,7 @@ body.is-locked::after {
   font-family: "Segoe UI Symbol", "Segoe UI", sans-serif;
   transform: translateY(0);
   transition: transform 0.22s ease;
+  
 }
 
 .nav-item.active,
@@ -4358,6 +4620,7 @@ body.is-locked::after {
     0 15px 30px rgba(14, 165, 233, 0.42),
     0 0 0 7px rgba(2, 6, 23, 0.86),
     0 0 0 8px rgba(125, 211, 252, 0.18);
+    
 }
 
 .nav-item.active .nav-icon,
@@ -4382,6 +4645,7 @@ body.is-locked::after {
     opacity 0.18s ease,
     transform 0.18s ease;
   z-index: -1;
+  
 }
 
 .nav-item:not(.active):active::before,

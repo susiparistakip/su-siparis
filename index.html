@@ -158,17 +158,6 @@
             <div class="action-desc">Fatura talebi oluştur, takip et ve öde</div>
           </div>
         </div>
-
-        <div class="second-order-card" data-perm="admin">
-          <div class="second-order-title">💧 2. Sipariş Yetkisi</div>
-          <div class="second-order-status-row">
-            <span>Durum</span>
-            <strong id="secondOrderPermissionStatus">🔒 Kapalı</strong>
-          </div>
-          <button id="btnGrantSecondOrder" class="second-order-btn" type="button">
-            Bugün İçin Yetki Ver
-          </button>
-        </div>
       </div>
       <!-- ===== SAYFALAR (Screen/Page alanı) ===== -->
 
@@ -571,6 +560,37 @@
             JSON: tüm verileri taşır. Excel: .xlsx raporu indirir ve .xlsx içe aktarır.
           </div>
 
+          <!-- Accordion: Fiyat Geçmişi -->
+          <details class="acc price-history-acc" id="priceHistoryAccordion">
+            <summary>
+              <span>💰 Fiyat Geçmişi</span>
+              <span style="opacity: 0.7">Aç / Kapat</span>
+            </summary>
+
+            <div class="acc-body">
+              <div class="price-history-head">
+                <span>Firma birim fiyat değişiklikleri</span>
+                <span id="priceHistoryCount">0 kayıt</span>
+              </div>
+              <div id="priceHistoryHost" class="price-history-list">
+                <div class="price-history-empty">
+                  Henüz fiyat değişikliği kaydı yok.
+                </div>
+              </div>
+              <button
+                class="mini-btn price-history-manual-btn"
+                id="btnOpenManualPriceHistory"
+                type="button"
+              >
+                + Manuel Fiyat Kaydı Ekle
+              </button>
+              <div class="hint">
+                Yalnızca Damacana fiyatları gösterilir. Manuel kayıtlar
+                siparişleri ve güncel fiyatı değiştirmez.
+              </div>
+            </div>
+          </details>
+
           <!-- Accordion: Çöp Kutusu -->
           <details class="acc">
             <summary>
@@ -590,8 +610,7 @@
           </details>
         </div>
       </section>
-      <!-- ================== AUTH MODAL (GİRİŞ / ÜYE OL) ================== -->
-      <!-- ================== AUTH MODAL (Login / Signup) ================== -->
+      <!-- ================== AUTH MODAL (GİRİŞ) ================== -->
       <div id="authModal" class="modal hidden" aria-hidden="true">
         <div class="modal-backdrop" id="authBg"></div>
 
@@ -607,31 +626,20 @@
                 <div>
                   <div class="ln-h1">Giriş</div>
                   <div class="ln-sub">
-                    Google Sheets senkronu: girişten sonra aktif.
+                    Firebase güvenli oturumu
                   </div>
                 </div>
               </div>
               <div class="ln-mini">vLogin</div>
             </header>
 
-            <div class="ln-tabs" role="tablist" aria-label="Giriş sekmeleri">
+            <div class="ln-tabs" aria-label="Giriş">
               <button
                 class="ln-tab active"
                 id="tabLogin"
                 type="button"
-                role="tab"
-                aria-selected="true"
               >
                 Giriş
-              </button>
-              <button
-                class="ln-tab"
-                id="tabSignup"
-                type="button"
-                role="tab"
-                aria-selected="false"
-              >
-                Üye Ol
               </button>
             </div>
 
@@ -653,14 +661,14 @@
               </div>
 
               <div class="ln-field">
-                <label for="loginPass">Şifre / PIN</label>
+                <label for="loginPass">Şifre</label>
                 <div class="ln-input">
                   <span class="ln-ico" aria-hidden="true">🔒</span>
                   <input
                     id="loginPass"
                     class="ln-pin"
                     type="password"
-                    placeholder="••••"
+                    placeholder="Firebase şifreniz"
                     autocomplete="current-password"
                   />
                   <button
@@ -674,7 +682,7 @@
                 </div>
                 <div class="ln-row">
                   <div class="ln-mini ln-muted">
-                    4 haneli PIN kullanıyorsan: sadece rakam.
+                    Firebase Authentication hesabınızın güncel şifresini kullanın.
                   </div>
                   <button
                     class="ln-btn ln-admin-link"
@@ -692,75 +700,10 @@
               </button>
 
               <div class="ln-foot">
-                Not: Giriş başarılı olunca uygulama otomatik olarak Google
-                Sheets’ten verileri senkronlar.
+                Giriş başarılı olunca veriler Firebase’den otomatik alınır.
               </div>
             </div>
 
-            <!-- SIGNUP -->
-            <div id="authSignupBox" class="ln-box" style="display: none">
-              <div class="ln-field">
-                <label for="signUser">Kullanıcı Adı</label>
-                <div class="ln-input">
-                  <span class="ln-ico" aria-hidden="true">🪪</span>
-                  <input id="signUser" type="text" placeholder="ör: MUSTAFA" />
-                </div>
-                <div class="ln-mini ln-muted">
-                  İpucu: Türkçe harf + boşluk kullanabilirsin.
-                </div>
-              </div>
-
-              <div class="ln-field">
-                <label for="signPass">Şifre / PIN</label>
-                <div class="ln-input">
-                  <span class="ln-ico" aria-hidden="true">🔢</span>
-                  <input
-                    id="signPass"
-                    class="ln-pin"
-                    type="password"
-                    placeholder="••••"
-                  />
-                  <button
-                    class="ln-btn ln-icon"
-                    type="button"
-                    id="btnShowSign"
-                    aria-label="Şifre göster/gizle"
-                  >
-                    👁️
-                  </button>
-                </div>
-              </div>
-
-              <div class="ln-field">
-                <label for="signPass2">Şifre / PIN Tekrar</label>
-                <div class="ln-input">
-                  <span class="ln-ico" aria-hidden="true">✅</span>
-                  <input
-                    id="signPass2"
-                    class="ln-pin"
-                    type="password"
-                    placeholder="••••"
-                  />
-                </div>
-              </div>
-
-              <button id="btnDoSignup" class="ln-btn ln-primary" type="button">
-                Üye Ol
-              </button>
-              <button id="btnBackLogin" class="ln-btn ln-ghost" type="button">
-                Girişe Dön
-              </button>
-
-              <div class="ln-foot">
-                Kayıt sonrası admin onayı gerekebilir (status:
-                pending/passive/active).
-              </div>
-              <div
-                id="authMsg2"
-                class="ln-msg auth-msg"
-                aria-live="polite"
-              ></div>
-            </div>
           </div>
         </div>
       </div>
@@ -783,11 +726,12 @@
             <svg viewBox="0 0 24 24"><path d="M4 19.5h16"/><path d="M7 16V9"/><path d="M12 16V5"/><path d="M17 16v-7"/></svg>
           </span>
         </button>
+        <!--
         <button class="nav-item" data-page="profil" type="button" aria-label="Profil" title="Profil">
           <span class="nav-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24"><path d="M12 12.2a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"/><path d="M4.8 20c1.2-3.8 4-5.7 7.2-5.7s6 1.9 7.2 5.7"/></svg>
           </span>
-        </button>
+        </button> -->
 
         <button class="nav-item" data-page="ayarlar" type="button" aria-label="Ayarlar" title="Ayarlar">
           <span class="nav-icon" aria-hidden="true">
@@ -813,6 +757,126 @@
           </div>
 
           <div class="table-wrap" id="debtTableHost"></div>
+        </div>
+      </div>
+
+      <!-- ================== AYLIK SİPARİŞ RAPORU MODAL ================== -->
+      <div id="monthReportModal" class="modal hidden" aria-hidden="true">
+        <div class="modal-backdrop" id="closeMonthReportBg"></div>
+
+        <div class="modal-card month-report-card">
+          <div class="modal-head">
+            <div>
+              <div class="month-report-title" id="monthReportTitle">
+                Aylık Sipariş Detayı
+              </div>
+              <div class="month-report-subtitle" id="monthReportSubtitle">--</div>
+            </div>
+            <button
+              class="modal-x"
+              id="closeMonthReportX"
+              type="button"
+              aria-label="Aylık raporu kapat"
+            >
+              ✕
+            </button>
+          </div>
+
+          <div class="month-report-summary" id="monthReportSummary"></div>
+          <div class="month-report-list" id="monthReportList"></div>
+        </div>
+      </div>
+
+      <!-- ================== FİYAT DEĞİŞİKLİĞİ ONAY MODAL ================== -->
+      <div id="priceChangeModal" class="modal hidden" aria-hidden="true">
+        <div class="modal-backdrop" id="closePriceChangeBg"></div>
+
+        <div class="modal-card price-change-card">
+          <div class="modal-head">
+            <div>
+              <div class="price-change-title">Fiyat Değişikliğini Kaydet</div>
+              <div class="price-change-subtitle">
+                Değişiklik Firebase fiyat geçmişine eklenecek.
+              </div>
+            </div>
+            <button
+              class="modal-x"
+              id="closePriceChangeX"
+              type="button"
+              aria-label="Fiyat değişikliğini kapat"
+            >
+              ✕
+            </button>
+          </div>
+
+          <div id="priceChangePreview" class="price-change-preview"></div>
+
+          <div class="field price-change-date">
+            <label for="priceChangeEffectiveDate">Geçerlilik Tarihi</label>
+            <input id="priceChangeEffectiveDate" type="date" />
+            <div class="hint">
+              Yeni fiyatın kullanılmaya başladığı tarihi seç.
+            </div>
+          </div>
+
+          <div class="price-change-actions">
+            <button class="mini-btn" id="cancelPriceChange" type="button">
+              Vazgeç
+            </button>
+            <button class="save-btn" id="confirmPriceChange" type="button">
+              Onayla ve Kaydet
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- ================== MANUEL FİYAT GEÇMİŞİ MODAL ================== -->
+      <div id="manualPriceHistoryModal" class="modal hidden" aria-hidden="true">
+        <div class="modal-backdrop" id="closeManualPriceHistoryBg"></div>
+
+        <div class="modal-card price-change-card">
+          <div class="modal-head">
+            <div>
+              <div class="price-change-title">Manuel Damacana Fiyatı</div>
+              <div class="price-change-subtitle">
+                Geçmişte geçerli olan fiyatı ve başlangıç tarihini gir.
+              </div>
+            </div>
+            <button
+              class="modal-x"
+              id="closeManualPriceHistoryX"
+              type="button"
+              aria-label="Manuel fiyat penceresini kapat"
+            >
+              ✕
+            </button>
+          </div>
+
+          <div class="manual-price-grid">
+            <div class="field">
+              <label for="manualPriceHistoryDate">Başlangıç Tarihi</label>
+              <input id="manualPriceHistoryDate" type="date" />
+            </div>
+            <div class="field">
+              <label for="manualPriceHistoryValue">Damacana Fiyatı (₺)</label>
+              <input
+                id="manualPriceHistoryValue"
+                type="number"
+                min="0"
+                step="0.01"
+                placeholder="Örn: 105"
+              />
+            </div>
+          </div>
+
+          <div class="price-change-actions">
+            <button class="mini-btn" id="cancelManualPriceHistory" type="button">
+              Vazgeç
+            </button>
+            <button class="save-btn" id="saveManualPriceHistory" type="button">
+              Geçmişe Ekle
+            </button>
+          </div>
         </div>
       </div>
     </div>
@@ -1093,6 +1157,7 @@
     <!-- Toast Container -->
     <div id="toastHost"></div>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
     <script src="app.js"></script>

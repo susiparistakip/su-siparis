@@ -1817,7 +1817,7 @@ function ensureXlsxReady() {
 }
 
 function productLabel(product) {
-  return product === "damacana" ? "DAMACANA" : "0,5L PET";
+  return product === "damacana" ? "DAMACANA" : "BARDAK SU";
 }
 
 function normalizeProductFromLabel(v) {
@@ -2010,7 +2010,7 @@ function exportExcelAllData() {
       return {
         id: Number(o.id || 0),
         tarih: isoToYMD(o.date),
-        urun: o.product === "damacana" ? "DAMACANA" : "0,5L PET",
+        urun: o.product === "damacana" ? "DAMACANA" : "BARDAK SU",
         adet: qty,
         birimFiyat: Number(o.unitPrice || 0),
         tutar: Number(o.total || qty * Number(o.unitPrice || 0)),
@@ -3329,7 +3329,7 @@ async function setUserStatusOnSheet(username, status) {
 
 async function pushOrderToSheet(localOrder) {
   // local -> sheet formatına çevirip gönder
-  const urunText = localOrder.product === "damacana" ? "DAMACANA" : "0,5L PET";
+  const urunText = localOrder.product === "damacana" ? "DAMACANA" : "BARDAK SU";
   return await gsPost({
     action: "addOrder",
     id: Number(localOrder.id), // ✅ EKLENDİ: local id -> sheet id aynı olsun
@@ -3354,7 +3354,7 @@ async function pushOrderToSheet(localOrder) {
 }
 // ✅ Google Sheets: Sipariş Güncelle (ID'ye göre satırı günceller)
 async function updateOrderOnSheet(localOrder) {
-  const urunText = localOrder.product === "damacana" ? "DAMACANA" : "0,5L PET";
+  const urunText = localOrder.product === "damacana" ? "DAMACANA" : "BARDAK SU";
   return await gsPost({
     action: "updateOrder",
     id: Number(localOrder.id),
@@ -4160,7 +4160,7 @@ document.getElementById("btnSendWhatsapp")?.addEventListener("click", async () =
   const unitEl = document.getElementById("ordUnitPrice");
   if (unitEl) unitEl.value = String(unit);
 
-  const productName = product === "damacana" ? "Damacana" : "0,5L Pet Şişe";
+  const productName = product === "damacana" ? "Damacana" : "BARDAK SU";
 
   const dateVal = document.getElementById("ordDate")?.value; // YYYY-MM-DD
   const message = `${qty} adet ${productName} alabilir miyiz?`;
@@ -4245,7 +4245,7 @@ document.getElementById("btnSendWhatsapp")?.addEventListener("click", async () =
 
       // ✅ Siparişten hemen sonra: "Yedek indirilsin mi?" popup'u (sadece WhatsApp’a gidince)
       const niceDate = dateVal || new Date().toISOString().slice(0, 10);
-      const pName = product === "damacana" ? "Damacana" : "0,5L Pet Şişe";
+      const pName = product === "damacana" ? "Damacana" : "BARDAK SU";
       const total2 = (qty * unit).toFixed(2);
 
       uiConfirm({
@@ -4492,7 +4492,7 @@ function renderOrders() {
       const unit = Number(o.unitPrice || 0);
       const total = Number(o.total || qty * unit);
       const left = Math.max(0, qty - paid);
-      const productName = o.product === "damacana" ? "Damacana" : "0,5L Pet";
+      const productName = o.product === "damacana" ? "Damacana" : "BARDAK SU";
       const productIcon = o.product === "damacana" ? "💧" : "🥤";
       const creator = o.createdBy || "-";
       const dateText = formatDateTR(o.date).split(" ")[0];
@@ -4624,7 +4624,7 @@ function deleteOrder(id, afterDelete) {
   const o = orders.find((x) => Number(x.id) === Number(id));
   if (!o) return;
 
-  const name = o.product === "damacana" ? "Damacana" : "0,5L Pet";
+  const name = o.product === "damacana" ? "Damacana" : "BARDAK SU";
   const preview = `${name} | ${o.qty} adet | ${o.total} ₺ | ${formatDateTR(o.date)}`;
 
   uiConfirm({
@@ -5869,7 +5869,7 @@ function renderTrash() {
       const it = x.item;
       const when = new Date(it.deletedAt || Date.now()).toLocaleString("tr-TR");
       if (x.type === "order") {
-        const name = it.product === "damacana" ? "Damacana" : "0,5L Pet";
+        const name = it.product === "damacana" ? "Damacana" : "BARDAK SU";
         const qty = Number(it.qty || 0);
         const total = Number(it.total || 0);
         const sipTarih = formatDateTR(it.date);
@@ -6135,7 +6135,7 @@ function renderInvoiceRequestPreview() {
       .map(
         (it) => `
     <div class="inv-line">
-      <span>${formatDateShortTR(it.date)} • ${it.product === "damacana" ? "Damacana" : "0,5L Pet"}</span>
+      <span>${formatDateShortTR(it.date)} • ${it.product === "damacana" ? "Damacana" : "BARDAK SU"}</span>
       <b>${it.qty} adet</b>
     </div>
   `,
@@ -7296,7 +7296,7 @@ function orderDocToSheetRow(data = {}) {
       0,
       10,
     ),
-    urun: data.product === "damacana" ? "DAMACANA" : "0,5L PET",
+    urun: data.product === "damacana" ? "DAMACANA" : "BARDAK SU",
     adet: Number(data.qty || 0),
     birimFiyat: Number(data.unitPrice || 0),
     tutar: Number(data.total || 0),

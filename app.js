@@ -25,6 +25,12 @@ const FIREBASE_AUTH_ACCOUNTS = Object.freeze({
     uid: "pJuwmeyZHFVqKyePDd7oLl7JQj93",
     displayName: "Özlem YARGIN",
   }),
+    RAHMAN: Object.freeze({
+    username: "RAHMAN",
+    email: "rahman@susiparistakip.app",
+    uid: "bjzPmZapLsYhtbrAQ8KkZxNaN2D2",
+    displayName: "Rahman HELVACI",
+  }),
 });
 
 function normalizeAuthUsername(value) {
@@ -812,6 +818,7 @@ document.getElementById("btnGoUsersPage")?.addEventListener("click", () => {
   if (!isAdminActive()) return;
   showPage("users");
   if (typeof renderUsersTable === "function") renderUsersTable();
+  renderAddUserAccounts();
 });
 
 document.getElementById("btnGoPassivePage")?.addEventListener("click", () => {
@@ -828,7 +835,91 @@ document.getElementById("btnUsersBack")?.addEventListener("click", () => {
 // Yenile butonu
 document.getElementById("btnUsersRefresh")?.addEventListener("click", () => {
   renderUsersTable();
+  renderAddUserAccounts();
 });
+
+function renderAddUserAccounts() {
+  const select = document.getElementById("newUserAuthAccount");
+  if (!select || !isAdminActive()) return;
+
+  const existingNames = new Set(
+    (loadUsers() || []).map((user) => normalizeAuthUsername(user?.username)),
+  );
+  const availableAccounts = Object.values(FIREBASE_AUTH_ACCOUNTS).filter(
+    (account) => !existingNames.has(normalizeAuthUsername(account.username)),
+  );
+
+  select.innerHTML = '<option value="">Kullanıcı seç</option>';
+  availableAccounts.forEach((account) => {
+    const option = document.createElement("option");
+    option.value = account.username;
+    option.textContent = `${account.username} - ${account.displayName}`;
+    select.appendChild(option);
+  });
+
+  const info = document.getElementById("newUserAddInfo");
+  if (info) {
+    info.textContent = availableAccounts.length
+      ? "Firebase Authentication'da tanımlı olup listede bulunmayan hesaplar gösterilir."
+      : "Eklenebilecek yeni Firebase Authentication hesabı bulunmuyor.";
+  }
+}
+
+async function addSelectedFirebaseUser() {
+  if (!isAdminActive()) return;
+
+  const select = document.getElementById("newUserAuthAccount");
+  const roleSelect = document.getElementById("newUserRole");
+  const button = document.getElementById("btnAddUser");
+  const username = String(select?.value || "").trim();
+  const account = getFirebaseAuthAccount(username);
+
+  if (!account) {
+    showToast?.("Önce eklenecek kullanıcıyı seç", "error");
+    return;
+  }
+
+  if (
+    (loadUsers() || []).some(
+      (user) =>
+        normalizeAuthUsername(user?.username) ===
+        normalizeAuthUsername(account.username),
+    )
+  ) {
+    showToast?.("Bu kullanıcı zaten kayıtlı", "error");
+    renderAddUserAccounts();
+    return;
+  }
+
+  if (button) {
+    button.disabled = true;
+    button.textContent = "Ekleniyor...";
+  }
+
+  try {
+    const ok = await addUserToSheet({
+      username: account.username,
+      role: roleSelect?.value === "admin" ? "admin" : "user",
+      status: "active",
+      createdAt: Date.now(),
+    });
+    if (!ok) return;
+
+    await syncUsersFromSheet({ silent: true });
+    renderUsersTable();
+    renderAddUserAccounts();
+    showToast?.(`${account.username} kullanıcısı eklendi ✅`, "success");
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = "Kullanıcı Ekle";
+    }
+  }
+}
+
+document
+  .getElementById("btnAddUser")
+  ?.addEventListener("click", addSelectedFirebaseUser);
 
 function statusLabel(status) {
   status = status || "pending";
@@ -7319,7 +7410,6 @@ async function firebaseGetPayments() {
 }
 
 async function gsPost(payload) {
-  await ensureFirebaseBootstrap();
   const action = String(payload?.action || "");
 
   switch (action) {
